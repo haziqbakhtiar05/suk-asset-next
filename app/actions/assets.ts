@@ -1,0 +1,154 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { getSession } from '@/lib/auth';
+import pool from '@/lib/db';
+import { RowDataPacket, ResultSetHeader } from 'mysql2';
+
+export async function createAssetAction(prevState: { success?: boolean; message?: string; error?: string } | null, formData: FormData) {
+  const session = await getSession();
+  if (!session || session.role !== 'admin') {
+    return { error: 'Hanya pentadbir sistem (Admin) dibenarkan mendaftar aset baharu.' };
+  }
+
+  const kod_kewpa = (formData.get('aset_kod_kewpa') as string || '').trim();
+  const nama = (formData.get('aset_nama') as string || '').trim();
+  const jenama = (formData.get('aset_jenama') as string || '').trim();
+  const model = (formData.get('aset_model') as string || '').trim();
+  const nosiri = (formData.get('aset_nosiri') as string || '').trim();
+  const tarikh_beli = (formData.get('aset_tarikh_beli') as string || '').trim() || new Date().toISOString().split('T')[0];
+  const harga = parseFloat((formData.get('aset_harga') as string) || '0');
+  const unit_id = parseInt((formData.get('unit_id_penempatan') as string) || '1', 10);
+  const status = (formData.get('aset_status') as string || 'Sedia').trim();
+  const nota = (formData.get('aset_nota') as string || '').trim();
+
+  // Pengesanan mutlak kategori mengikut peraturan KEW.PA berasaskan harga perolehan
+  const kategori = harga >= 2000.00 ? 'Harta Modal' : 'Aset Bernilai Rendah';
+
+  if (!kod_kewpa || !nama || harga <= 0) {
+    return { error: 'Sila lengkapkan Kod KEW.PA, Nama Aset, dan Harga Perolehan yang sah.' };
+  }
+
+  try {
+    // Semak kod unik
+    const [existing] = await pool.query<RowDataPacket[]>(
+      'SELECT aset_id FROM tbl_aset WHERE aset_kod_kewpa = ?',
+      [kod_kewpa]
+    );
+
+    if (existing && existing.length > 0) {
+      return { error: `Kod KEW.PA '${kod_kewpa}' telah didaftarkan dalam sistem. Sila gunakan kod unik.` };
+    }
+
+    await pool.query<ResultSetHeader>(
+      `INSERT INTO tbl_aset 
+       (aset_kod_kewpa, aset_nama, aset_kategori, aset_jenama, aset_model, aset_nosiri, aset_tarikh_beli, aset_harga, aset_status, unit_id_penempatan, aset_nota) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [kod_kewpa, nama, kategori, jenama, model, nosiri, tarikh_beli, harga, status, unit_id, nota]
+    );
+
+    revalidatePath('/admin/dashboard');
+    revalidatePath('/carian-aset');
+    return { 
+      success: true, 
+      message: `Aset ${kod_kewpa} (${nama}) berjaya didaftarkan sebagai ${kategori}!` 
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Ralat pangkalan data';
+    return { error: 'Gagal mendaftar aset: ' + msg };
+  }
+}
+
+export async function updateAssetStatusAction(prevState: { success?: boolean; message?: string; error?: string } | null, formData: FormData) {
+  const session = await getSession();
+  if (!session) {
+    return { error: 'Sesi anda telah tamat. Sila log masuk semula.' };
+  }
+
+  const aset_id = parseInt((formData.get('aset_id') as string) || '0', 10);
+  const status_baru = (formData.get('aset_status') as string || 'Sedia').trim();
+  const unit_id = parseInt((formData.get('unit_id_penempatan') as string) || '0', 10);
+  const nota = (formData.get('aset_nota') as string || '').trim();
+
+  // Kerosakan details jika status = Rosak
+  const jenis_kerosakan = (formData.get('jenis_kerosakan') as string || '').trim();
+  const kos_baiki = parseFloat((formData.get('kos_baiki') as string) || '0');
+  const tempoh_baiki = parseInt((formData.get('tempoh_baikipulih') as string) || '7', 10);
+  const tarikh_kerosakan = (formData.get('tarikh_kerosakan') as string || '').trim() || new Date().toISOString().split('T')[0];
+
+  if (aset_id <= 0) {
+    return { error: 'ID Aset tidak sah.' };
+  }
+
+  try {
+    await pool.query(
+      `UPDATE tbl_aset 
+       SET aset_status = ?, unit_id_penempatan = ?, aset_nota = ?, updated_at = NOW() 
+       WHERE aset_id = ?`,
+      [status_baru, unit_id, nota, aset_id]
+    );
+
+    // Jika ditukar kepada 'Rosak', log ke tbl_history_kerosakan
+    if (status_baru === 'Rosak') {
+      const perincian = jenis_kerosakan || 'Kerosakan dilaporkan melalui modul kemaskini aset.';
+      await pool.query(
+        `INSERT INTO tbl_history_kerosakan 
+         (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, status_pembaikan, reported_by) 
+         VALUES (?, ?, ?, ?, ?, 'Dalam Pembaikan', ?)`,
+        [aset_id, tarikh_kerosakan, perincian, kos_baiki, tempoh_baiki, session.userId]
+      );
+    }
+
+    revalidatePath('/admin/dashboard');
+    revalidatePath('/pic/dashboard');
+    revalidatePath('/carian-aset');
+    revalidatePath(`/kemaskini-aset?id=${aset_id}`);
+
+    return { 
+      success: true, 
+      message: `Status aset berjaya dikemaskini kepada: ${status_baru}.` 
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Ralat pangkalan data';
+    return { error: 'Gagal mengemaskini aset: ' + msg };
+  }
+}
+
+export async function deleteAssetAction(assetId: number): Promise<{ success: boolean; message?: string; error?: string }> {
+  const session = await getSession();
+  if (!session || session.role !== 'admin') {
+    return { success: false, error: 'Hanya pentadbir utama yang dibenarkan memadam aset.' };
+  }
+
+  try {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      'SELECT aset_kod_kewpa, aset_nama, aset_status FROM tbl_aset WHERE aset_id = ?',
+      [assetId]
+    );
+
+    if (!rows || rows.length === 0) {
+      return { success: false, error: 'Aset tidak ditemui.' };
+    }
+
+    const asset = rows[0];
+    if (asset.aset_status === 'Dipinjam') {
+      return { 
+        success: false, 
+        error: `Aset ${asset.aset_kod_kewpa} tidak boleh dipadam kerana masih dalam status Dipinjam. Sila selesaikan pemulangan terlebih dahulu.` 
+      };
+    }
+
+    await pool.query('DELETE FROM tbl_aset WHERE aset_id = ?', [assetId]);
+
+    revalidatePath('/admin/dashboard');
+    revalidatePath('/carian-aset');
+
+    return { 
+      success: true, 
+      message: `Aset ${asset.aset_kod_kewpa} (${asset.aset_nama}) telah berjaya dipadamkan.` 
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Ralat pangkalan data';
+    return { success: false, error: 'Ralat memadam aset: ' + msg };
+  }
+}
