@@ -18,14 +18,14 @@ export default async function LoginPage() {
 
   return (
     <div className="relative min-h-screen bg-[#00143D] flex items-center justify-center p-4 overflow-hidden">
-      {/* Subtle Atmospheric Full-Screen Backdrop */}
+      {/* Blurred Royal-Blue Tinted Full-Screen Building Backdrop */}
       <div
-        className="absolute inset-0 bg-cover bg-center opacity-25 blur-[2px] scale-105"
+        className="absolute inset-0 bg-cover bg-center opacity-75 blur-[4px] scale-105"
         style={{ backgroundImage: "url('/bangunan-suk.jpg')" }}
         aria-hidden="true"
       />
       <div
-        className="absolute inset-0 bg-gradient-to-br from-[#001238]/85 via-[#002B7F]/75 to-[#001238]/90"
+        className="absolute inset-0 bg-gradient-to-br from-[#001848]/65 via-[#002B7F]/50 to-[#001238]/75"
         aria-hidden="true"
       />
 
