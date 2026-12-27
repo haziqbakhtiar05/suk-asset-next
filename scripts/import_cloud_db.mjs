@@ -22,10 +22,11 @@ if (!host || !user || !database) {
 }
 
 const rawSql = fs.readFileSync(sqlPath, 'utf8');
-// Strip CREATE DATABASE and USE statements so import works seamlessly on Aiven (defaultdb) or TiDB Cloud
+// Strip CREATE DATABASE and USE statements and normalize year(4) for MySQL 8.4 compatibility
 const cleanedSql = rawSql
   .replace(/^\s*CREATE\s+DATABASE\b[^;]*;\s*$/gim, '')
-  .replace(/^\s*USE\s+`?[^`;]+`?\s*;\s*$/gim, '');
+  .replace(/^\s*USE\s+`?[^`;]+`?\s*;\s*$/gim, '')
+  .replace(/\byear\(\d+\)/gi, 'year');
 
 const conn = await mysql.createConnection({
   host,
