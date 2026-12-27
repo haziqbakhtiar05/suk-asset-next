@@ -12,23 +12,22 @@ import {
   ArrowLeft, 
   CheckCircle2, 
   AlertTriangle, 
-  Sparkles, 
   Lock, 
   Tag, 
-  Gem, 
-  FlaskConical 
+  Gem 
 } from 'lucide-react';
 
 interface DaftarAsetFormProps {
   units: UnitRecord[];
-  cadanganKod: string;
+  cadanganKodH: string;
+  cadanganKodR: string;
 }
 
-export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormProps) {
+export default function DaftarAsetForm({ units, cadanganKodH, cadanganKodR }: DaftarAsetFormProps) {
   const [state, formAction, isPending] = useActionState(createAssetAction, null);
 
   const [harga, setHarga] = useState<string>('');
-  const [kodKewpa, setKodKewpa] = useState<string>(cadanganKod);
+  const [kodKewpa, setKodKewpa] = useState<string>(cadanganKodH);
 
   // Auto-detection logic based strictly on price
   const numHarga = parseFloat(harga) || 0;
@@ -48,8 +47,17 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
     ? 'Aset Bernilai Rendah (Format KEW.PA-3)' 
     : 'Menunggu nilai harga perolehan...';
 
-  const handleTestPrice = (val: string) => {
+  const handlePriceChange = (val: string) => {
     setHarga(val);
+    const parsed = parseFloat(val);
+    if (!isNaN(parsed) && parsed > 0) {
+      if (kodKewpa === cadanganKodH || kodKewpa === cadanganKodR) {
+        setKodKewpa(parsed >= 2000 ? cadanganKodH : cadanganKodR);
+      } else if (/^SUKJ\/SUKP1\/[HR]\//i.test(kodKewpa)) {
+        const targetType = parsed >= 2000 ? 'H' : 'R';
+        setKodKewpa((prev) => prev.replace(/\/[HR]\//i, `/${targetType}/`));
+      }
+    }
   };
 
   return (
@@ -79,10 +87,10 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* 1. Kod Pendaftaran KEW.PA */}
+        {/* 1. No. Siri Pendaftaran */}
         <div>
           <label className="block text-xs font-bold text-slate-700 mb-1.5">
-            Kod Pendaftaran KEW.PA <span className="text-rose-500">*</span>
+            No. Siri Pendaftaran <span className="text-rose-500">*</span>
           </label>
           <input
             type="text"
@@ -92,7 +100,7 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
             required
             className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-mono font-bold text-[#002B7F] focus:outline-hidden focus:ring-2 focus:ring-[#002B7F]"
           />
-          <p className="text-[11px] text-slate-400 mt-1">Cadangan format automatik mengikut turutan daftar.</p>
+          <p className="text-[11px] text-slate-400 mt-1">Format rasmi SUK Johor: SUKJ/SUKP1/H/YY/N (Harta Modal) atau SUKJ/SUKP1/R/YY/N (Bernilai Rendah).</p>
         </div>
 
         {/* 2. Kategori Aset (Non-Editable Automatic Display) */}
@@ -101,18 +109,13 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
             <label className="block text-xs font-bold text-slate-700">
               Kategori Aset <span className="text-rose-500">*</span>
             </label>
-            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-              isHartaModal ? 'bg-blue-100 text-[#002B7F]' :
-              isBernilaiRendah ? 'bg-amber-100 text-amber-900' :
-              'bg-slate-100 text-slate-500'
-            }`}>
-              <Sparkles className="w-3 h-3" />
-              <span>
-                {isHartaModal ? 'Harta Modal (≥ RM2,000)' :
-                 isBernilaiRendah ? 'Aset Bernilai Rendah (< RM2,000)' :
-                 'Auto-Detect Aktif'}
+            {(isHartaModal || isBernilaiRendah) && (
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                isHartaModal ? 'bg-blue-100 text-[#002B7F]' : 'bg-amber-100 text-amber-900'
+              }`}>
+                {isHartaModal ? 'KEW.PA-2' : 'KEW.PA-3'}
               </span>
-            </span>
+            )}
           </div>
 
           {/* Hidden input to submit valid category value */}
@@ -142,7 +145,7 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
             />
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
-            <span className="font-semibold text-slate-600">Peraturan KEW.PA:</span> Kategori ditentukan 100% automatik mengikut nilai harga perolehan.
+            Kategori mengikut harga perolehan.
           </p>
         </div>
 
@@ -154,7 +157,7 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
           <input
             type="text"
             name="aset_nama"
-            placeholder="Contoh: Komputer Komputer Riba Dell Latitude 5430"
+            placeholder="Contoh: Komputer Riba Dell Latitude 5430"
             required
             className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#002B7F]"
           />
@@ -217,7 +220,7 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
               step="0.01"
               name="aset_harga"
               value={harga}
-              onChange={(e) => setHarga(e.target.value)}
+              onChange={(e) => handlePriceChange(e.target.value)}
               placeholder="0.00"
               required
               className="w-full pl-12 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#002B7F]"
@@ -235,53 +238,17 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
                 {isHartaModal ? <Gem className="w-4 h-4 text-[#002B7F]" /> : <Tag className="w-4 h-4 text-amber-700" />}
                 <span>
                   {isHartaModal 
-                    ? `Dikesan Automatik: HARTA MODAL (KEW.PA-2)` 
-                    : `Dikesan Automatik: ASET BERNILAI RENDAH (KEW.PA-3)`}
+                    ? 'Kategori Ditetapkan: HARTA MODAL (KEW.PA-2)' 
+                    : 'Kategori Ditetapkan: ASET BERNILAI RENDAH (KEW.PA-3)'}
                 </span>
               </div>
               <p className="text-[11px] mt-1 text-slate-600">
                 {isHartaModal 
-                  ? `Nilai RM ${numHarga.toLocaleString('ms-MY', { minimumFractionDigits: 2 })} adalah RM2,000 ke atas (Kad Harta Modal).`
-                  : `Nilai RM ${numHarga.toLocaleString('ms-MY', { minimumFractionDigits: 2 })} adalah di bawah RM2,000 (Kad Inventori).`}
+                  ? `Harga perolehan RM ${numHarga.toLocaleString('ms-MY', { minimumFractionDigits: 2 })} direkodkan di bawah daftar Harta Modal (KEW.PA-2).`
+                  : `Harga perolehan RM ${numHarga.toLocaleString('ms-MY', { minimumFractionDigits: 2 })} direkodkan di bawah daftar Aset Bernilai Rendah (KEW.PA-3).`}
               </p>
             </div>
           )}
-
-          {/* Quick Example Price Chips */}
-          <div className="mt-3 flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] text-slate-500 flex items-center gap-1">
-              <FlaskConical className="w-3 h-3 text-slate-400" />
-              Contoh Nilai Pantas:
-            </span>
-            <button
-              type="button"
-              onClick={() => handleTestPrice('450.00')}
-              className="px-2 py-0.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded text-[11px] font-medium transition-colors"
-            >
-              RM 450 (Rendah)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTestPrice('1200.00')}
-              className="px-2 py-0.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded text-[11px] font-medium transition-colors"
-            >
-              RM 1,200 (Rendah)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTestPrice('2500.00')}
-              className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#002B7F] rounded text-[11px] font-bold transition-colors"
-            >
-              RM 2,500 (Modal)
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTestPrice('6800.00')}
-              className="px-2 py-0.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#002B7F] rounded text-[11px] font-bold transition-colors"
-            >
-              RM 6,800 (Modal)
-            </button>
-          </div>
         </div>
 
         {/* 9. Penempatan Unit Pejabat */}
@@ -311,7 +278,6 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
           >
             <option value="Sedia">Sedia (Telah Disahkan & Beroperasi)</option>
             <option value="Rosak">Rosak</option>
-            <option value="Dipinjam">Dipinjam</option>
             <option value="Hilang">Hilang</option>
           </select>
         </div>
@@ -344,7 +310,7 @@ export default function DaftarAsetForm({ units, cadanganKod }: DaftarAsetFormPro
             type="reset"
             onClick={() => {
               setHarga('');
-              setKodKewpa(cadanganKod);
+              setKodKewpa(cadanganKodH);
             }}
             className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
           >

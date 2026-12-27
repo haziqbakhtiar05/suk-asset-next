@@ -100,7 +100,7 @@ export default function AssetDeleteModal({
       if (!res.success) {
         setError(res.error || 'Gagal memproses pelupusan aset.');
       } else if (res.pelupusan_id && res.no_rujukan) {
-        const dummyRecord: PelupusanRecord = {
+        const createdRecord: PelupusanRecord = {
           pelupusan_id: res.pelupusan_id,
           aset_id: assetId,
           no_rujukan: res.no_rujukan,
@@ -124,7 +124,7 @@ export default function AssetDeleteModal({
         setSuccessData({
           pelupusan_id: res.pelupusan_id,
           no_rujukan: res.no_rujukan,
-          record: dummyRecord,
+          record: createdRecord,
         });
 
         router.refresh();

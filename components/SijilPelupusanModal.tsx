@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { X, Printer, ShieldCheck, FileCheck2, Building2 } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { X, Printer, FileCheck2 } from 'lucide-react';
 import type { PelupusanRecord } from '@/lib/db';
 import { formatTarikh, formatRM } from '@/lib/format';
 
@@ -16,6 +16,15 @@ export default function SijilPelupusanModal({
   isOpen,
   onClose,
 }: SijilPelupusanModalProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !record) return null;
 
   const handlePrint = () => {
@@ -23,18 +32,24 @@ export default function SijilPelupusanModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden my-8">
-        {/* Modal Controls (No Print) */}
-        <div className="no-print bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 print:static print:bg-white print:p-0"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden print:max-h-none print:shadow-none print:border-0"
+      >
+        {/* Modal Controls (Pinned Always Visible, No Print) */}
+        <div className="no-print shrink-0 bg-slate-900 text-white p-4 flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2">
-            <FileCheck2 className="w-5 h-5 text-amber-400" />
+            <FileCheck2 className="w-5 h-5 text-amber-400 shrink-0" />
             <div>
               <h3 className="font-bold text-sm">Sijil Rasmi Pelupusan Aset Alih Kerajaan (KEW.PA-19)</h3>
               <p className="text-[11px] text-slate-400">Pematuhan Tatacara Pengurusan Aset Alih Kerajaan Negeri Johor</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handlePrint}
@@ -46,15 +61,17 @@ export default function SijilPelupusanModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white rounded-lg text-xs font-bold transition-colors"
+              aria-label="Tutup Sijil"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
+              <span>Tutup</span>
             </button>
           </div>
         </div>
 
-        {/* Official Printable Sheet (KEW.PA-19) */}
-        <div className="p-8 sm:p-12 space-y-6 text-slate-900 bg-white">
+        {/* Official Printable Sheet (KEW.PA-19) - Scrollable body */}
+        <div className="flex-1 overflow-y-auto p-6 sm:p-10 space-y-6 text-slate-900 bg-white print:overflow-visible print:p-0">
           {/* Header Letterhead */}
           <div className="border-b-2 border-slate-900 pb-5 text-center relative">
             <div className="flex justify-between items-start mb-2">
@@ -116,7 +133,7 @@ export default function SijilPelupusanModal({
               <tbody className="divide-y divide-slate-300">
                 <tr>
                   <td className="py-2.5 px-3 font-semibold text-slate-700 border-r border-slate-300 w-1/3 bg-slate-50/60">
-                    No. Siri Pendaftaran (Kod KEW.PA)
+                    No. Siri Pendaftaran
                   </td>
                   <td className="py-2.5 px-3 font-mono font-bold text-blue-900">
                     {record.aset_kod_kewpa}

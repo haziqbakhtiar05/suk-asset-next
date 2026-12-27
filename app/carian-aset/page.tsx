@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic';
 
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import AppLayout from '@/components/AppLayout';
 import { getSession } from '@/lib/auth';
 import { getAssets, getAllUnits, formatRM } from '@/lib/data';
@@ -26,20 +27,27 @@ interface CarianAsetPageProps {
 
 export default async function CarianAsetPage({ searchParams }: CarianAsetPageProps) {
   const session = await getSession();
+  if (!session) {
+    redirect('/login');
+  }
+
   const params = await searchParams;
+  const isAdmin = session.role === 'admin';
+  const userUnitId = session.unitId;
 
   const q = params.q || '';
   const kategori = params.kategori || '';
   const status = params.status || '';
-  const unit_id = params.unit_id ? parseInt(params.unit_id, 10) : undefined;
+  const unit_id = isAdmin && params.unit_id ? parseInt(params.unit_id, 10) : undefined;
 
   const [assets, units] = await Promise.all([
-    getAssets({ q, kategori, status, unit_id }),
+    getAssets(
+      isAdmin
+        ? { q, kategori, status, unit_id }
+        : { q, kategori, status, pic_unit_id: userUnitId || 1 }
+    ),
     getAllUnits(),
   ]);
-
-  const isAdmin = session?.role === 'admin';
-  const userUnitId = session?.unitId;
 
   return (
     <AppLayout>
@@ -51,7 +59,9 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
             <span>Carian &amp; Direktori Aset SUK Johor</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Carian pantas pangkalan data aset mengikut Kod KEW.PA, Nama, Jenama, atau Penempatan Unit.
+            {isAdmin
+              ? 'Carian pantas pangkalan data aset mengikut No. Siri Pendaftaran, Nama, Jenama, atau Penempatan Unit.'
+              : `Memaparkan aset di bawah ${session.unitNama || 'unit anda'} serta aset yang sedang dipinjam oleh unit anda sahaja.`}
           </p>
         </div>
 
@@ -64,15 +74,12 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
               <PlusCircle className="w-3.5 h-3.5" />
               <span>Daftar Aset Baharu</span>
             </Link>
-          ) : userUnitId ? (
-            <Link
-              href={`/carian-aset?unit_id=${userUnitId}`}
-              className="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-[#002B7F] border border-blue-200 text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
-            >
+          ) : (
+            <div className="px-3.5 py-2 bg-blue-50 text-[#002B7F] border border-blue-200 text-xs font-bold rounded-xl shadow-xs flex items-center gap-1.5">
               <Building2 className="w-3.5 h-3.5" />
-              <span>Aset Unit Saya Sahaja</span>
-            </Link>
-          ) : null}
+              <span>Skop Unit: {session.unitKod || 'PIC'}</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -86,13 +93,13 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
             {/* Keyword Search */}
-            <div className="lg:col-span-4">
+            <div className={isAdmin ? 'lg:col-span-4' : 'lg:col-span-6'}>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">Carian Kata Kunci</label>
               <input
                 type="text"
                 name="q"
                 defaultValue={q}
-                placeholder="Kod KEW.PA / Nama / No Siri"
+                placeholder="No. Siri Pendaftaran (SUKJ/...) / Nama / No Siri"
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#002B7F]"
               />
             </div>
@@ -106,13 +113,13 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#002B7F]"
               >
                 <option value="">-- Semua Kategori --</option>
-                <option value="Harta Modal">Harta Modal (≥ RM2,000)</option>
-                <option value="Aset Bernilai Rendah">Aset Bernilai Rendah (&lt; RM2,000)</option>
+                <option value="Harta Modal">Harta Modal (KEW.PA-2)</option>
+                <option value="Aset Bernilai Rendah">Aset Bernilai Rendah (KEW.PA-3)</option>
               </select>
             </div>
 
             {/* Status */}
-            <div className="lg:col-span-2">
+            <div className={isAdmin ? 'lg:col-span-2' : 'lg:col-span-3'}>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">Status Aset</label>
               <select
                 name="status"
@@ -127,25 +134,24 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
               </select>
             </div>
 
-            {/* Unit Penempatan */}
-            <div className="lg:col-span-3">
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">Penempatan Unit</label>
-              <select
-                name="unit_id"
-                defaultValue={unit_id ? String(unit_id) : ''}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#002B7F]"
-              >
-                <option value="">-- Semua Unit Pejabat --</option>
-                {units.map((u) => {
-                  const isUserUnit = !isAdmin && userUnitId === u.unit_id;
-                  return (
+            {/* Unit Penempatan (Hanya untuk Admin) */}
+            {isAdmin && (
+              <div className="lg:col-span-3">
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Penempatan Unit</label>
+                <select
+                  name="unit_id"
+                  defaultValue={unit_id ? String(unit_id) : ''}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#002B7F]"
+                >
+                  <option value="">-- Semua Unit Pejabat --</option>
+                  {units.map((u) => (
                     <option key={u.unit_id} value={u.unit_id}>
-                      {u.unit_kod} - {u.unit_nama} {isUserUnit ? '⭐ (Unit Anda)' : ''}
+                      {u.unit_kod} - {u.unit_nama}
                     </option>
-                  );
-                })}
-              </select>
-            </div>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
@@ -184,11 +190,11 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
               <tr>
-                <th className="py-3 px-4">Kod KEW.PA</th>
+                <th className="py-3 px-4">No. Siri Pendaftaran</th>
                 <th className="py-3 px-4">Nama Aset</th>
                 <th className="py-3 px-4">Kategori</th>
                 <th className="py-3 px-4">Jenama &amp; Model</th>
-                <th className="py-3 px-4">No. Siri</th>
+                <th className="py-3 px-4">No. Siri Kilang</th>
                 <th className="py-3 px-4">Penempatan Unit</th>
                 <th className="py-3 px-4 text-right">Harga (RM)</th>
                 <th className="py-3 px-4 text-center">Status</th>
@@ -234,9 +240,19 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
                     </td>
                     <td className="py-3 px-4 text-slate-700 font-medium">
                       <div className="flex items-center gap-1">
-                        <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                        <Building2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span>{asset.unit_nama || 'Belum Ditetapkan'}</span>
                       </div>
+                      {!isAdmin && asset.unit_id_penempatan !== userUnitId && asset.peminjam_unit_id === userUnitId && (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">
+                          Dipinjam Oleh Unit Anda
+                        </span>
+                      )}
+                      {asset.aset_status === 'Dipinjam' && asset.peminjam_unit_nama && (isAdmin || asset.unit_id_penempatan === userUnitId) && (
+                        <span className="block mt-0.5 text-[10px] text-amber-700 font-semibold">
+                          Dipinjam ke: {asset.peminjam_unit_nama}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-semibold text-slate-800">
                       {formatRM(Number(asset.aset_harga))}

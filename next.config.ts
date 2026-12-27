@@ -2,10 +2,18 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  devIndicators: false,
   serverExternalPackages: ['mysql2'],
   experimental: {
     serverActions: {
-      allowedOrigins: ['*.devtunnels.ms', '*.github.dev', '*.ngrok-free.app', 'localhost:3000'],
+      allowedOrigins: [
+        '*.vercel.app',
+        '*.onrender.com',
+        '*.devtunnels.ms',
+        '*.github.dev',
+        '*.ngrok-free.app',
+        'localhost:3000',
+      ],
     },
   },
   turbopack: {

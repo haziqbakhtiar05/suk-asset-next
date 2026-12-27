@@ -1,10 +1,22 @@
-'use client';
+"use client";
 
-import { useActionState, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { Mail, Lock, Eye, EyeOff, LogIn, Users, Bolt, ShieldCheck, CheckCircle2, Building, X } from 'lucide-react';
-import { loginAction } from '@/app/actions/auth';
-import type { UserRecord } from '@/lib/db';
+import { useActionState, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  LogIn,
+  Users,
+  Bolt,
+  ShieldCheck,
+  CheckCircle2,
+  Building,
+  X,
+} from "lucide-react";
+import { loginAction } from "@/app/actions/auth";
+import type { UserRecord } from "@/lib/db";
 
 interface LoginFormProps {
   accounts: UserRecord[];
@@ -12,13 +24,18 @@ interface LoginFormProps {
 
 export default function LoginForm({ accounts }: LoginFormProps) {
   const searchParams = useSearchParams();
-  const isLogout = searchParams.get('logout') === '1';
+  const isLogout = searchParams.get("logout") === "1";
 
   const [state, formAction, isPending] = useActionState(loginAction, null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showModal, setShowModal] = useState(false);
+
+  const SHOW_DEMO_QUICK_LOGIN = false;
+  const picAccounts = accounts.filter((a) => a.user_role === "pic");
+  const picCount = picAccounts.length;
+  const firstPicEmail = picAccounts[0]?.user_email || "pic.ukw@sukjohor.gov.my";
 
   const handleSelectAccount = (accEmail: string, accPass: string) => {
     setEmail(accEmail);
@@ -72,7 +89,7 @@ export default function LoginForm({ accounts }: LoginFormProps) {
           <div className="relative">
             <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
-              type={showPassword ? 'text' : 'password'}
+              type={showPassword ? "text" : "password"}
               name="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -85,7 +102,11 @@ export default function LoginForm({ accounts }: LoginFormProps) {
               onClick={() => setShowPassword(!showPassword)}
               className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
             >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              {showPassword ? (
+                <EyeOff className="w-4 h-4" />
+              ) : (
+                <Eye className="w-4 h-4" />
+              )}
             </button>
           </div>
         </div>
@@ -101,19 +122,20 @@ export default function LoginForm({ accounts }: LoginFormProps) {
           ) : (
             <LogIn className="w-4 h-4" />
           )}
-          <span>{isPending ? 'Mengesahkan...' : 'Log Masuk Sistem'}</span>
+          <span>{isPending ? "Mengesahkan..." : "Log Masuk Sistem"}</span>
         </button>
       </form>
 
-      {/* Demo Accounts & Quick Testing Section */}
-      <div className="mt-6 pt-5 border-t border-dashed border-slate-200 bg-slate-50/80 p-4 rounded-xl border">
+      {/* Demo Accounts & Quick Testing Section (disembunyikan sementara untuk rakaman demo) */}
+      {SHOW_DEMO_QUICK_LOGIN && (
+        <div className="mt-6 pt-5 border-t border-dashed border-slate-200 bg-slate-50/80 p-4 rounded-xl border">
         <div className="flex items-center justify-between mb-2.5">
           <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
             <Bolt className="w-3.5 h-3.5 text-amber-500" />
             Pilihan Pantas Demonstrasi & Pengujian:
           </span>
           <span className="text-[10px] font-bold bg-blue-100 text-[#002B7F] px-2 py-0.5 rounded-full">
-            1 Admin + 12 PIC
+            1 Admin + {picCount} PIC
           </span>
         </div>
 
@@ -122,20 +144,22 @@ export default function LoginForm({ accounts }: LoginFormProps) {
           onChange={(e) => {
             const val = e.target.value;
             if (val) {
-              const [selectedEmail, selectedPass] = val.split(':::');
+              const [selectedEmail, selectedPass] = val.split(":::");
               handleSelectAccount(selectedEmail, selectedPass);
             }
           }}
           className="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-700 font-medium mb-2.5 focus:outline-hidden focus:ring-1 focus:ring-[#002B7F]"
           defaultValue=""
         >
-          <option value="">-- 🎯 Pilih Akaun PIC (Unit 1 - 12) atau Admin --</option>
+          <option value="">
+            -- Pilih Akaun PIC (Unit 1 - {picCount}) atau Admin --
+          </option>
           {accounts.map((acc) => {
-            const isAdmin = acc.user_role === 'admin';
-            const pass = isAdmin ? 'admin123' : 'pic123';
+            const isAdmin = acc.user_role === "admin";
+            const pass = isAdmin ? "admin123" : "pic123";
             const label = isAdmin
-              ? `👑 Pentadbir Sistem (${acc.user_email})`
-              : `🏢 Unit ${acc.unit_id}: ${acc.unit_nama} (${acc.user_nama})`;
+              ? `Pentadbir Sistem (${acc.user_email})`
+              : `Unit ${acc.unit_id}: ${acc.unit_nama} (${acc.user_nama})`;
             return (
               <option key={acc.user_id} value={`${acc.user_email}:::${pass}`}>
                 {label}
@@ -148,19 +172,25 @@ export default function LoginForm({ accounts }: LoginFormProps) {
         <div className="grid grid-cols-2 gap-2 mb-2">
           <button
             type="button"
-            onClick={() => handleSelectAccount('admin@sukjohor.gov.my', 'admin123')}
+            onClick={() =>
+              handleSelectAccount("admin@sukjohor.gov.my", "admin123")
+            }
             className="p-2 bg-white hover:bg-blue-50/50 border border-blue-200 text-[#002B7F] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
           >
-            <span>👑 Admin</span>
-            <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-mono">admin123</span>
+            <span> Admin</span>
+            <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-mono">
+              admin123
+            </span>
           </button>
           <button
             type="button"
-            onClick={() => handleSelectAccount('pic1@sukjohor.gov.my', 'pic123')}
+            onClick={() => handleSelectAccount(firstPicEmail, "pic123")}
             className="p-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
           >
-            <span>🏢 PIC Unit 1</span>
-            <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-mono">pic123</span>
+            <span>PIC Unit 1</span>
+            <span className="text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded font-mono">
+              pic123
+            </span>
           </button>
         </div>
 
@@ -171,9 +201,10 @@ export default function LoginForm({ accounts }: LoginFormProps) {
           className="w-full py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 shadow-xs"
         >
           <Users className="w-3.5 h-3.5 text-amber-400" />
-          <span>Papar Direktori Penuh Semua 12 PIC & Admin</span>
+          <span>Papar Direktori Penuh Semua {picCount} PIC & Admin</span>
         </button>
       </div>
+      )}
 
       <div className="mt-4 text-center">
         <span className="text-[10px] text-slate-400 flex items-center justify-center gap-1">
@@ -182,7 +213,7 @@ export default function LoginForm({ accounts }: LoginFormProps) {
         </span>
       </div>
 
-      {/* Modal Direktori Lengkap 13 Akaun */}
+      {/* Modal Direktori Lengkap Akaun */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-slate-200">
@@ -193,8 +224,13 @@ export default function LoginForm({ accounts }: LoginFormProps) {
                   <Users className="w-5 h-5 text-amber-300" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm sm:text-base">Direktori Pengguna & Hak Capaian 12 PIC Unit SUK Johor</h3>
-                  <p className="text-[11px] text-blue-200">1 Pentadbir Sistem (Admin) &bull; 12 Pegawai Bertanggungjawab (PIC Unit)</p>
+                  <h3 className="font-bold text-sm sm:text-base">
+                    Direktori Pengguna & Hak Capaian {picCount} PIC Unit SUK Johor
+                  </h3>
+                  <p className="text-[11px] text-blue-200">
+                    1 Pentadbir Sistem (Admin) &bull; {picCount} Pegawai
+                    Bertanggungjawab (PIC Unit)
+                  </p>
                 </div>
               </div>
               <button
@@ -211,7 +247,10 @@ export default function LoginForm({ accounts }: LoginFormProps) {
               <div className="mb-4 p-3 bg-blue-50 border border-blue-200 text-blue-900 rounded-xl text-xs flex items-start gap-2">
                 <Building className="w-4 h-4 text-[#002B7F] mt-0.5 shrink-0" />
                 <div className="leading-relaxed">
-                  <strong>Panduan Hak Akses:</strong> Admin mengawal selia keseluruhan sistem termasuk pendaftaran aset, transaksi pinjaman, dan laporan KEW.PA. Setiap PIC menguruskan aset dan amaran kerosakan unit penempatan masing-masing.
+                  <strong>Panduan Hak Akses:</strong> Admin mengawal selia
+                  keseluruhan sistem termasuk pendaftaran aset, transaksi
+                  pinjaman, dan laporan KEW.PA. Setiap PIC menguruskan aset dan
+                  amaran kerosakan unit penempatan masing-masing.
                 </div>
               </div>
 
@@ -231,27 +270,38 @@ export default function LoginForm({ accounts }: LoginFormProps) {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {accounts.map((acc, index) => {
-                      const isAdmin = acc.user_role === 'admin';
-                      const pass = isAdmin ? 'admin123' : 'pic123';
+                      const isAdmin = acc.user_role === "admin";
+                      const pass = isAdmin ? "admin123" : "pic123";
                       return (
-                        <tr key={acc.user_id} className={`hover:bg-slate-50/80 ${isAdmin ? 'bg-amber-50/50' : ''}`}>
-                          <td className="py-2.5 px-3 font-semibold text-slate-500">{index + 1}</td>
+                        <tr
+                          key={acc.user_id}
+                          className={`hover:bg-slate-50/80 ${isAdmin ? "bg-amber-50/50" : ""}`}
+                        >
+                          <td className="py-2.5 px-3 font-semibold text-slate-500">
+                            {index + 1}
+                          </td>
                           <td className="py-2.5 px-3">
                             {isAdmin ? (
                               <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-black">
-                                👑 Pentadbir Sistem
+                                Pentadbir Sistem
                               </span>
                             ) : (
                               <div>
                                 <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-100 text-[#002B7F] font-bold">
                                   {acc.unit_kod}
                                 </span>
-                                <div className="font-semibold text-slate-800 text-[11px] mt-0.5">{acc.unit_nama}</div>
+                                <div className="font-semibold text-slate-800 text-[11px] mt-0.5">
+                                  {acc.unit_nama}
+                                </div>
                               </div>
                             )}
                           </td>
-                          <td className="py-2.5 px-3 font-medium text-slate-800">{acc.user_nama}</td>
-                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{acc.user_email}</td>
+                          <td className="py-2.5 px-3 font-medium text-slate-800">
+                            {acc.user_nama}
+                          </td>
+                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
+                            {acc.user_email}
+                          </td>
                           <td className="py-2.5 px-3 text-center">
                             <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-[10px] border border-slate-200">
                               {pass}
@@ -259,14 +309,18 @@ export default function LoginForm({ accounts }: LoginFormProps) {
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
-                              {isAdmin ? 'Semua' : acc.total_aset}
+                              {isAdmin ? "Semua" : acc.total_aset}
                             </span>
                           </td>
-                          <td className="py-2.5 px-3 text-slate-500 text-[11px]">{acc.unit_lokasi || 'Ibu Pejabat'}</td>
+                          <td className="py-2.5 px-3 text-slate-500 text-[11px]">
+                            {acc.unit_lokasi || "Ibu Pejabat"}
+                          </td>
                           <td className="py-2.5 px-3 text-center">
                             <button
                               type="button"
-                              onClick={() => handleSelectAccount(acc.user_email, pass)}
+                              onClick={() =>
+                                handleSelectAccount(acc.user_email, pass)
+                              }
                               className="px-2.5 py-1 bg-[#002B7F] hover:bg-[#001f5c] text-white rounded text-[11px] font-bold transition-colors shadow-xs"
                             >
                               Pilih

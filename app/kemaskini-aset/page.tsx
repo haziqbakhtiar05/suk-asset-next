@@ -22,36 +22,41 @@ export default async function KemaskiniAsetPage({ searchParams }: PageProps) {
 
   const [units, allAssets] = await Promise.all([
     getAllUnits(),
-    getAssets(),
+    session.role === 'pic' && session.unitId
+      ? getAssets({ pic_unit_id: session.unitId })
+      : getAssets(),
   ]);
 
-  // If no ID is provided, auto-select appropriate asset
-  if (!targetId || targetId <= 0) {
-    if (session.role === 'pic' && session.unitId) {
-      const myAsset = allAssets.find((a) => a.unit_id_penempatan === session.unitId);
-      if (myAsset) {
-        targetId = myAsset.aset_id;
-      }
+  // Pastikan PIC hanya boleh akses aset dalam unit sendiri atau aset yang dipinjam oleh unitnya
+  if (session.role === 'pic') {
+    const isAllowed = allAssets.some((a) => a.aset_id === targetId);
+    if (!isAllowed) {
+      targetId = allAssets.length > 0 ? allAssets[0].aset_id : 0;
     }
-    if (!targetId && allAssets.length > 0) {
+  } else if (!targetId || targetId <= 0) {
+    if (allAssets.length > 0) {
       targetId = allAssets[0].aset_id;
     }
   }
 
   let asset: import('@/lib/db').AssetRecord | null = null;
   let damageHistory: import('@/lib/db').DamageHistoryRecord[] = [];
+  let activeLoan: import('@/lib/db').LoanRecord | null = null;
 
   if (targetId > 0) {
     const res = await getAssetById(targetId);
     asset = res.asset;
     damageHistory = res.damageHistory;
+    activeLoan = res.activeLoan;
   }
 
   return (
     <AppLayout>
       <KemaskiniForm
+        key={asset?.aset_id || 0}
         asset={asset}
         damageHistory={damageHistory}
+        activeLoan={activeLoan}
         units={units}
         allAssets={allAssets}
         userUnitId={session.unitId}

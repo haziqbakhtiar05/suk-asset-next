@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import AppLayout from '@/components/AppLayout';
 import { getSession } from '@/lib/auth';
-import { getImportAiLogs } from '@/lib/data';
+import { getInspectionReportBatches, getSavedRepeatOffenders } from '@/lib/data';
 import ImportAiClient from './ImportAiClient';
 
 export const dynamic = 'force-dynamic';
@@ -15,11 +15,17 @@ export default async function ImportAiPage() {
     redirect('/pic/dashboard');
   }
 
-  const logs = await getImportAiLogs(10);
+  const [reportBatches, repeatOffenders] = await Promise.all([
+    getInspectionReportBatches(15),
+    getSavedRepeatOffenders(10),
+  ]);
 
   return (
     <AppLayout allowedRole="admin">
-      <ImportAiClient logs={logs} />
+      <ImportAiClient
+        initialBatches={reportBatches}
+        initialRepeatOffenders={repeatOffenders}
+      />
     </AppLayout>
   );
 }

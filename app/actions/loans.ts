@@ -24,7 +24,7 @@ export async function createLoanAction(prevState: { success?: boolean; message?:
 
   try {
     const [chkRows] = await pool.query<RowDataPacket[]>(
-      'SELECT aset_status, aset_kod_kewpa FROM tbl_aset WHERE aset_id = ?',
+      'SELECT aset_status, aset_kod_kewpa, unit_id_penempatan FROM tbl_aset WHERE aset_id = ?',
       [aset_id]
     );
 
@@ -33,6 +33,9 @@ export async function createLoanAction(prevState: { success?: boolean; message?:
     }
 
     const asset = chkRows[0];
+    if (session.role === 'pic' && Number(asset.unit_id_penempatan) !== Number(session.unitId)) {
+      return { error: 'Akses ditolak: Anda hanya dibenarkan merekodkan pinjaman bagi aset milik unit anda sahaja.' };
+    }
     if (asset.aset_status !== 'Sedia') {
       return { error: `Aset ${asset.aset_kod_kewpa} berstatus '${asset.aset_status}' dan tidak boleh dipinjam pada masa ini.` };
     }
@@ -47,8 +50,11 @@ export async function createLoanAction(prevState: { success?: boolean; message?:
     await pool.query('UPDATE tbl_aset SET aset_status = "Dipinjam" WHERE aset_id = ?', [aset_id]);
 
     revalidatePath('/admin/pinjaman-aset');
+    revalidatePath('/pic/pinjaman-aset');
     revalidatePath('/admin/dashboard');
+    revalidatePath('/pic/dashboard');
     revalidatePath('/carian-aset');
+    revalidatePath('/kemaskini-aset');
 
     return { 
       success: true, 
@@ -76,6 +82,21 @@ export async function returnLoanAction(prevState: { success?: boolean; message?:
   }
 
   try {
+    if (session.role === 'pic') {
+      const [loanChk] = await pool.query<RowDataPacket[]>(
+        `SELECT p.pinjaman_id
+         FROM tbl_pinjaman p
+         JOIN tbl_aset a ON p.aset_id = a.aset_id
+         WHERE p.pinjaman_id = ?
+           AND (a.unit_id_penempatan = ? OR p.unit_peminjam_id = ?)
+         LIMIT 1`,
+        [pinjaman_id, session.unitId || 0, session.unitId || 0]
+      );
+      if (!loanChk || loanChk.length === 0) {
+        return { error: 'Akses ditolak: Anda hanya dibenarkan mengesahkan pemulangan pinjaman yang melibatkan unit anda.' };
+      }
+    }
+
     await pool.query(
       `UPDATE tbl_pinjaman 
        SET status = 'Selesai', tarikh_pulang_sebenar = CURDATE(), 
@@ -96,8 +117,11 @@ export async function returnLoanAction(prevState: { success?: boolean; message?:
     }
 
     revalidatePath('/admin/pinjaman-aset');
+    revalidatePath('/pic/pinjaman-aset');
     revalidatePath('/admin/dashboard');
+    revalidatePath('/pic/dashboard');
     revalidatePath('/carian-aset');
+    revalidatePath('/kemaskini-aset');
 
     return { 
       success: true, 

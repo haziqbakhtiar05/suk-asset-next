@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local reports, diagrams & submission archives (keep repo clean for deployment)
+*.docx
+*.pdf
+*.drawio
+diagrams_uml/
+Haziq Bakhtiar Bin Mohd Ashadi_AI240012_BIT/
+Rajah_Seni_Bina_Sistem_SUK_Johor.png
+Use_Case_Diagram_SUK_Johor.png

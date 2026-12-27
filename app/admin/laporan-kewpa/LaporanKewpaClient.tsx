@@ -157,8 +157,8 @@ export default function LaporanKewpaClient({
               onChange={(e) => handleFilterChange(e.target.value as 'KEW.PA-2' | 'KEW.PA-3', selectedTahun, selectedUnitId)}
               className="w-full py-2 px-3 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"
             >
-              <option value="KEW.PA-2">KEW.PA-2: Daftar Harta Modal (≥ RM2,000)</option>
-              <option value="KEW.PA-3">KEW.PA-3: Daftar Aset Bernilai Rendah (&lt; RM2,000)</option>
+              <option value="KEW.PA-2">KEW.PA-2: Daftar Harta Modal</option>
+              <option value="KEW.PA-3">KEW.PA-3: Daftar Aset Bernilai Rendah</option>
             </select>
           </div>
 
@@ -253,7 +253,7 @@ export default function LaporanKewpaClient({
                 <th className="py-2.5 px-2 border-r border-slate-900 w-10">Bil</th>
                 <th className="py-2.5 px-3 border-r border-slate-900 w-36">
                   No. Siri Pendaftaran<br />
-                  <span className="text-[10px] font-normal text-slate-500">(Kod KEW.PA)</span>
+                  <span className="text-[10px] font-normal text-slate-500">(Format SUKJ/SUKP1)</span>
                 </th>
                 <th className="py-2.5 px-3 border-r border-slate-900">
                   Keterangan Aset<br />
@@ -371,7 +371,7 @@ export default function LaporanKewpaClient({
               Arkib Laporan KEW.PA Terdahulu ({archiveRecords.length})
             </h3>
           </div>
-          <span className="text-xs text-slate-400">Pangkalan Rekod tbl_laporan_kewpa</span>
+          <span className="text-xs text-slate-400">Rekod Arkib Rasmi</span>
         </div>
 
         {archiveRecords.length === 0 ? (

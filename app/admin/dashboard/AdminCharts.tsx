@@ -1,21 +1,78 @@
 'use client';
 
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  Tooltip, 
-  ResponsiveContainer, 
-  PieChart, 
-  Pie, 
-  Cell, 
-  Legend 
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+  LabelList,
 } from 'recharts';
 
+interface UnitChartItem {
+  name: string;
+  fullName: string;
+  count: number;
+}
+
+interface StatusChartItem {
+  name: string;
+  value: number;
+  color: string;
+}
+
 interface AdminChartsProps {
-  unitData: { name: string; fullName: string; count: number }[];
-  statusData: { name: string; value: number; color: string }[];
+  unitData: UnitChartItem[];
+  statusData: StatusChartItem[];
+}
+
+function UnitBarTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: UnitChartItem; value: number }>;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0].payload;
+  return (
+    <div className="bg-sky-50 border-2 border-sky-400 rounded-xl shadow-lg px-3.5 py-2.5 text-xs">
+      <div className="font-bold text-slate-900">{item.fullName || item.name}</div>
+      <div className="mt-1 font-extrabold text-[#002B7F] text-sm">
+        Jumlah: {item.count} Aset
+      </div>
+    </div>
+  );
+}
+
+function StatusPieTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: StatusChartItem }>;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0].payload;
+  return (
+    <div className="bg-sky-50 border-2 border-sky-400 rounded-xl shadow-lg px-3.5 py-2.5 text-xs">
+      <div className="flex items-center gap-1.5 font-bold text-slate-900">
+        <span
+          className="w-2.5 h-2.5 rounded-full inline-block"
+          style={{ backgroundColor: item.color }}
+        />
+        <span>{item.name}</span>
+      </div>
+      <div className="mt-1 font-extrabold text-[#002B7F] text-sm">
+        {item.value} Aset
+      </div>
+    </div>
+  );
 }
 
 export default function AdminCharts({ unitData, statusData }: AdminChartsProps) {
@@ -26,30 +83,34 @@ export default function AdminCharts({ unitData, statusData }: AdminChartsProps) 
         <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-sm font-bold text-slate-800">Taburan Bilangan Aset Mengikut Unit</h3>
-            <p className="text-[11px] text-slate-400">Statistik pemilikan aset di 12 unit pejabat SUK Johor</p>
+            <p className="text-[11px] text-slate-400">
+              Statistik pemilikan aset di {unitData.length} unit pejabat SUK Johor
+            </p>
           </div>
           <span className="text-[10px] font-semibold bg-blue-50 text-[#002B7F] px-2.5 py-1 rounded-full border border-blue-100">
-            12 Unit Pejabat
+            {unitData.length} Unit Pejabat
           </span>
         </div>
 
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={unitData} margin={{ top: 10, right: 10, left: -20, bottom: 25 }}>
-              <XAxis 
-                dataKey="name" 
-                tick={{ fontSize: 10, fill: '#64748b' }} 
-                angle={-25} 
-                textAnchor="end" 
-                interval={0} 
+            <BarChart data={unitData} margin={{ top: 24, right: 12, left: -16, bottom: 28 }}>
+              <XAxis
+                dataKey="name"
+                tick={{ fontSize: 10, fill: '#475569' }}
+                angle={-25}
+                textAnchor="end"
+                interval={0}
               />
               <YAxis tick={{ fontSize: 10, fill: '#64748b' }} allowDecimals={false} />
-              <Tooltip 
-                formatter={(val) => [`${val} Aset`, 'Jumlah']} 
-                labelFormatter={(label) => `Unit: ${label}`}
-                contentStyle={{ backgroundColor: '#1e293b', color: '#fff', borderRadius: '8px', fontSize: '11px', border: 'none' }}
-              />
-              <Bar dataKey="count" fill="#002B7F" radius={[4, 4, 0, 0]} />
+              <Tooltip content={<UnitBarTooltip />} cursor={{ fill: 'rgba(59, 130, 246, 0.08)' }} />
+              <Bar dataKey="count" fill="#2563eb" radius={[6, 6, 0, 0]}>
+                <LabelList
+                  dataKey="count"
+                  position="top"
+                  style={{ fontSize: '11px', fontWeight: 700, fill: '#0f172a' }}
+                />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -76,13 +137,10 @@ export default function AdminCharts({ unitData, statusData }: AdminChartsProps) 
                   <Cell key={`cell-${index}`} fill={entry.color} />
                 ))}
               </Pie>
-              <Tooltip 
-                formatter={(val) => [`${val} Unit`, 'Status']}
-                contentStyle={{ backgroundColor: '#1e293b', color: '#fff', borderRadius: '8px', fontSize: '11px', border: 'none' }}
-              />
-              <Legend 
-                verticalAlign="bottom" 
-                height={36} 
+              <Tooltip content={<StatusPieTooltip />} />
+              <Legend
+                verticalAlign="bottom"
+                height={36}
                 iconType="circle"
                 wrapperStyle={{ fontSize: '11px' }}
               />

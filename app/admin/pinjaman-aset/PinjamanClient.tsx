@@ -28,6 +28,7 @@ interface PinjamanClientProps {
   completedLoans: LoanRecord[];
   availableAssets: AssetRecord[];
   units: UnitRecord[];
+  initialAssetId?: string;
 }
 
 export default function PinjamanClient({
@@ -35,12 +36,13 @@ export default function PinjamanClient({
   completedLoans,
   availableAssets,
   units,
+  initialAssetId = '',
 }: PinjamanClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  // Collapsible Form Toggle
-  const [showNewForm, setShowNewForm] = useState(false);
+  // Collapsible Form Toggle (auto-open if navigated with ?aset_id=...)
+  const [showNewForm, setShowNewForm] = useState(Boolean(initialAssetId));
 
   // Return Modal State
   const [returnTarget, setReturnTarget] = useState<LoanRecord | null>(null);
@@ -48,7 +50,7 @@ export default function PinjamanClient({
   const [returnNotes, setReturnNotes] = useState('Dipulangkan dalam keadaan baik dan sempurna.');
 
   // Form Fields for new loan
-  const [selectedAssetId, setSelectedAssetId] = useState<string>('');
+  const [selectedAssetId, setSelectedAssetId] = useState<string>(initialAssetId);
   const [borrowerName, setBorrowerName] = useState('');
   const [borrowerUnitId, setBorrowerUnitId] = useState<string>('');
   const [loanDate, setLoanDate] = useState(new Date().toISOString().split('T')[0]);
@@ -598,7 +600,7 @@ export default function PinjamanClient({
                 <span className="font-bold text-slate-800">{returnTarget.aset_nama}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Kod KEW.PA:</span>
+                <span className="text-slate-500">No. Siri Pendaftaran:</span>
                 <span className="font-mono font-semibold text-blue-700">{returnTarget.aset_kod_kewpa}</span>
               </div>
               <div className="flex justify-between">

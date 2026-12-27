@@ -5,12 +5,22 @@ declare global {
   var mysqlPool: mysql.Pool | undefined;
 }
 
+const useSsl = process.env.DB_SSL === 'true' || process.env.DB_SSL === '1';
+
 const pool = global.mysqlPool || mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
-  port: parseInt(process.env.DB_PORT || '3306'),
+  port: parseInt(process.env.DB_PORT || '3306', 10),
   user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'suk_asset_db',
+  ...(useSsl
+    ? {
+        ssl: {
+          minVersion: 'TLSv1.2',
+          rejectUnauthorized: false,
+        },
+      }
+    : {}),
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
@@ -66,6 +76,9 @@ export interface AssetRecord {
   updated_at?: string;
   unit_nama?: string;
   unit_kod?: string;
+  peminjam_unit_id?: number | null;
+  peminjam_unit_nama?: string | null;
+  peminjam_nama?: string | null;
 }
 
 export interface LoanRecord {
@@ -83,6 +96,7 @@ export interface LoanRecord {
   aset_nama?: string;
   aset_jenama?: string;
   unit_nama?: string;
+  unit_kod?: string;
   tempoh_pinjaman?: number;
   hari_lewat?: number;
 }
@@ -138,5 +152,41 @@ export interface ImportAiLogRecord {
   mod_analisis: string;
   imported_by?: number | null;
   imported_by_nama?: string | null;
+  created_at?: string;
+}
+
+export interface LaporanPemeriksaanRecord {
+  laporan_id: number;
+  nama_fail: string;
+  tahun_pemeriksaan: number;
+  jumlah_rekod: number;
+  jumlah_selari: number;
+  jumlah_tidak_selari: number;
+  jumlah_berisiko_hilang: number;
+  kadar_ketidakselarasan: number;
+  purata_risiko_ml: number;
+  ketepatan_model_cv: number;
+  ringkasan_ml: string;
+  uploaded_by?: number | null;
+  uploaded_by_nama?: string | null;
+  created_at?: string;
+}
+
+export interface RekodPemeriksaanRecord {
+  rekod_id: number;
+  laporan_id: number;
+  aset_kod_kewpa: string;
+  aset_nama: string;
+  aset_kategori: 'Harta Modal' | 'Aset Bernilai Rendah';
+  kelas_barang: string;
+  tahap_kemudahalihan: string;
+  unit_rekod_kod: string;
+  unit_rekod_nama: string;
+  lokasi_sebenar: string;
+  zon_destinasi: string;
+  status_lokasi: 'Selari' | 'Berada di Tempat Lain' | 'Berisiko Hilang';
+  skor_risiko_ml: number;
+  tahap_risiko: 'Rendah' | 'Sederhana' | 'Tinggi' | 'Kritikal';
+  destinasi_ramalan_1?: string | null;
   created_at?: string;
 }

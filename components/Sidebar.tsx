@@ -10,7 +10,7 @@ import {
   ArrowLeftRight, 
   FileText, 
   FileCheck2,
-  Sparkles,
+  BarChart3,
   LogOut, 
   Building2, 
   ShieldCheck 
@@ -35,12 +35,13 @@ export default function Sidebar({ user }: SidebarProps) {
         { label: 'Transaksi Pinjaman', href: '/admin/pinjaman-aset', icon: ArrowLeftRight },
         { label: 'Laporan KEW.PA', href: '/admin/laporan-kewpa', icon: FileText },
         { label: 'Laporan Pelupusan', href: '/admin/laporan-pelupusan', icon: FileCheck2 },
-        { label: 'Import & Ringkasan AI', href: '/admin/import-ai', icon: Sparkles },
+        { label: 'Analitik & Ramalan', href: '/admin/import-ai', icon: BarChart3 },
       ]
     : [
         { label: 'Dashboard Unit PIC', href: '/pic/dashboard', icon: LayoutDashboard },
         { label: 'Carian & Direktori', href: '/carian-aset', icon: Search },
         { label: 'Kemaskini Status', href: '/kemaskini-aset', icon: Edit3 },
+        { label: 'Rekod Pinjaman', href: '/pic/pinjaman-aset', icon: ArrowLeftRight },
       ];
 
   return (
@@ -113,10 +114,10 @@ export default function Sidebar({ user }: SidebarProps) {
         <div className="mt-3 flex items-center justify-between text-[10px] text-slate-500 px-1">
           <span className="flex items-center gap-1">
             <ShieldCheck className="w-3 h-3 text-emerald-400" />
-            <span>v2.0 (Next.js)</span>
+            <span>SPAB SUK Johor</span>
           </span>
           <span className="text-emerald-400 font-medium flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
             Aktif
           </span>
         </div>

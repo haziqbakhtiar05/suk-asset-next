@@ -6,11 +6,12 @@ import AppLayout from '@/components/AppLayout';
 import { getSession } from '@/lib/auth';
 import { 
   getSystemStats, 
-  getOverdueLoans, 
+  getActiveLoans, 
   getSmartAlerts, 
   getUnitById, 
   getAssets, 
-  formatRM 
+  formatRM,
+  formatTarikh
 } from '@/lib/data';
 import { 
   Building2, 
@@ -31,12 +32,12 @@ export default async function PicDashboardPage() {
   }
 
   const unitId = session.unitId || 1;
-  const [unit, stats, overdueLoans, alerts, unitAssets] = await Promise.all([
+  const [unit, stats, activeLoans, alerts, unitAssets] = await Promise.all([
     getUnitById(unitId),
     getSystemStats(unitId),
-    getOverdueLoans(unitId),
+    getActiveLoans(unitId),
     getSmartAlerts(unitId),
-    getAssets({ unit_id: unitId }),
+    getAssets({ pic_unit_id: unitId }),
   ]);
 
   return (
@@ -134,43 +135,68 @@ export default async function PicDashboardPage() {
         </div>
       </div>
 
-      {/* 3. Unit Overdue Loans & Urgent Alerts */}
+      {/* 3. Unit Active Loans & Urgent Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
         <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="bg-slate-900 text-white p-4 px-5 flex items-center justify-between">
+          <div className="bg-slate-900 text-white p-4 px-5 flex items-center justify-between gap-2">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
               <Clock className="w-4 h-4 text-amber-400" />
-              <span>Status Pinjaman Melebihi Tarikh (Unit Ini)</span>
+              <span>Rekod Pinjaman Aktif &amp; Peminjam (Unit Ini)</span>
             </h3>
-            <span className="text-[11px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded-full">
-              {overdueLoans.length} Terlewat
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold bg-blue-600 text-white px-2 py-0.5 rounded-full">
+                {activeLoans.length} Aktif
+              </span>
+              <Link
+                href="/pic/pinjaman-aset"
+                className="text-[11px] font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 px-2.5 py-0.5 rounded-full transition-colors"
+              >
+                Urus Pinjaman &rarr;
+              </Link>
+            </div>
           </div>
 
           <div className="p-4 divide-y divide-slate-100 max-h-80 overflow-y-auto">
-            {overdueLoans.length === 0 ? (
+            {activeLoans.length === 0 ? (
               <div className="p-6 text-center text-slate-400 text-xs">
-                Tiada pinjaman terlewat. Semua pemulangan berada dalam tempoh yang dibenarkan.
+                Tiada pinjaman aktif bagi unit ini. Klik <strong>Urus Pinjaman</strong> untuk merekodkan peminjam baharu.
               </div>
             ) : (
-              overdueLoans.map((loan) => (
-                <div key={loan.pinjaman_id} className="py-3 first:pt-0 last:pb-0">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-bold text-[#002B7F]">
-                      {loan.aset_kod_kewpa} - {loan.aset_nama}
-                    </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${loan.tahap_badge}`}>
-                      {loan.tahap_label}
-                    </span>
+              activeLoans.map((loan) => {
+                const isOverdue = Number(loan.hari_lewat || 0) > 0;
+                return (
+                  <div key={loan.pinjaman_id} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-bold text-[#002B7F]">
+                        {loan.aset_kod_kewpa} - {loan.aset_nama}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${
+                          isOverdue
+                            ? 'bg-rose-100 text-rose-800 border-rose-200'
+                            : 'bg-blue-50 text-blue-800 border-blue-200'
+                        }`}
+                      >
+                        {isOverdue ? `Lewat ${loan.hari_lewat} hari` : 'Aktif'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 mb-1">
+                      Peminjam: <strong className="text-slate-900">{loan.peminjam_nama}</strong> ({loan.unit_nama || 'Unit Peminjam'})
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Tarikh Pinjam: <strong>{formatTarikh(loan.tarikh_pinjam)}</strong> &bull; Jangka Pulang:{' '}
+                      <strong className={isOverdue ? 'text-rose-600' : 'text-slate-800'}>
+                        {formatTarikh(loan.tarikh_pulang_dijangka)}
+                      </strong>
+                    </div>
+                    {loan.nota_pinjaman && (
+                      <div className="mt-1.5 p-2 bg-slate-50 border border-slate-200/70 rounded-lg text-[11px] text-slate-600">
+                        {loan.nota_pinjaman}
+                      </div>
+                    )}
                   </div>
-                  <div className="text-[11px] text-slate-500 mb-1">
-                    Peminjam: <strong>{loan.peminjam_nama}</strong> | Lewat: <strong className="text-rose-600">{loan.lewat_hari} hari</strong>
-                  </div>
-                  <div className="p-2 bg-rose-50/70 border border-rose-200/60 rounded-lg text-[11px] text-rose-800">
-                    {loan.explanation}
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -216,7 +242,7 @@ export default async function PicDashboardPage() {
           <div className="flex items-center gap-2">
             <Search className="w-4 h-4 text-[#002B7F]" />
             <h3 className="text-sm font-bold text-slate-800">
-              Senarai Aset Berdaftar Di Bawah {unit?.unit_nama}
+              Senarai Aset Di Bawah {unit?.unit_nama} &amp; Aset Dipinjam
             </h3>
             <span className="text-[11px] font-mono bg-blue-100 text-[#002B7F] font-bold px-2 py-0.5 rounded-full">
               {unitAssets.length} Aset
@@ -228,7 +254,7 @@ export default async function PicDashboardPage() {
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
               <tr>
-                <th className="py-3 px-4">Kod KEW.PA</th>
+                <th className="py-3 px-4">No. Siri Pendaftaran</th>
                 <th className="py-3 px-4">Nama Aset</th>
                 <th className="py-3 px-4">Kategori</th>
                 <th className="py-3 px-4">Jenama / Model</th>
@@ -244,7 +270,17 @@ export default async function PicDashboardPage() {
                     {asset.aset_kod_kewpa}
                   </td>
                   <td className="py-3 px-4 font-semibold text-slate-800">
-                    {asset.aset_nama}
+                    <div>{asset.aset_nama}</div>
+                    {asset.unit_id_penempatan !== unitId && asset.peminjam_unit_id === unitId && (
+                      <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 text-[10px] font-bold">
+                        Dipinjam Oleh Unit Anda (Asal: {asset.unit_nama})
+                      </span>
+                    )}
+                    {asset.unit_id_penempatan === unitId && asset.aset_status === 'Dipinjam' && asset.peminjam_unit_nama && (
+                      <span className="inline-block mt-1 text-[10px] text-amber-700 font-semibold">
+                        Dipinjam ke: {asset.peminjam_unit_nama}
+                      </span>
+                    )}
                   </td>
                   <td className="py-3 px-4">
                     <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${

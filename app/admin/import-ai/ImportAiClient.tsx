@@ -1,501 +1,746 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Sparkles,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+  LabelList,
+} from 'recharts';
+import {
   UploadCloud,
   FileSpreadsheet,
-  CheckCircle2,
   AlertTriangle,
+  CheckCircle2,
+  MapPinOff,
+  ArrowRight,
   Database,
-  Download,
-  TrendingUp,
-  Layers,
-  Coins,
-  Building2,
-  History,
-  Info,
-  X,
+  BarChart3,
+  Repeat,
+  Trash2,
+  Loader2,
+  Target,
 } from 'lucide-react';
-import type { ImportAiLogRecord } from '@/lib/db';
-import { formatRM, formatTarikh } from '@/lib/format';
 import {
-  analyzeSpreadsheetWithAIAction,
-  confirmImportToDatabaseAction,
-  type AiSummaryResult,
-  type AnalyzedRow,
+  analyzeReportMlAction,
+  deleteReportBatchAction,
+  saveReportAndImportAction,
 } from '@/app/actions/import-ai';
+import type { LaporanPemeriksaanRecord } from '@/lib/db';
+import type { ReportMlAnalyticsResult } from '@/lib/ml/placement-ml-engine';
 
-interface ImportAiClientProps {
-  logs: ImportAiLogRecord[];
+interface RepeatOffenderRow {
+  aset_kod_kewpa: string;
+  aset_nama: string;
+  unit_rekod_kod: string;
+  kekerapan_tidak_selari: number;
+  jumlah_laporan: number;
+  lokasi_terkini: string;
+  purata_risiko: number;
 }
 
-export default function ImportAiClient({ logs }: ImportAiClientProps) {
+interface ImportAiClientProps {
+  initialBatches: LaporanPemeriksaanRecord[];
+  initialRepeatOffenders: RepeatOffenderRow[];
+}
+
+const ZONE_COLORS: Record<string, string> = {
+  'Selari di Unit Rekod': '#10b981',
+  'Stor / Simpanan Pusat': '#002B7F',
+  'Simpanan Pegawai / Bilik Individu': '#f59e0b',
+  'Serahan / Agensi Luar': '#8b5cf6',
+  'Ruang Gunasama / Fasiliti': '#06b6d4',
+  'Unit SUK Lain': '#ec4899',
+  'Tidak Ditemui / Berisiko Hilang': '#ef4444',
+};
+
+interface TopAssetChartRow {
+  namaPenuh: string;
+  labelPendek: string;
+  jumlahBerubah: number;
+  jumlahSemua: number;
+  kadarBerubah: number;
+  unitDominan: string;
+  lokasiDominan: string;
+  kategori: string;
+}
+
+function AssetRelocTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: TopAssetChartRow }>;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0].payload;
+  return (
+    <div className="bg-sky-50 border-2 border-sky-400 rounded-xl shadow-lg p-3 text-xs max-w-xs">
+      <div className="font-bold text-slate-900">{item.namaPenuh}</div>
+      <div className="mt-1 text-slate-700">
+        Berubah lokasi:{' '}
+        <strong className="text-[#002B7F]">
+          {item.jumlahBerubah} / {item.jumlahSemua} unit ({item.kadarBerubah}%)
+        </strong>
+      </div>
+      <div className="mt-1 text-[11px] text-slate-600">
+        Aliran utama: <strong className="font-mono text-[#002B7F]">{item.unitDominan}</strong>{' '}
+        &rarr; <strong className="text-slate-900">{item.lokasiDominan}</strong>
+      </div>
+      <div className="text-[10px] text-slate-500 mt-0.5">{item.kategori}</div>
+    </div>
+  );
+}
+
+export default function ImportAiClient({
+  initialBatches,
+  initialRepeatOffenders,
+}: ImportAiClientProps) {
   const router = useRouter();
-  const [isAnalyzing, startAnalyzeTransition] = useTransition();
-  const [isImporting, startImportTransition] = useTransition();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
-  const [analysis, setAnalysis] = useState<AiSummaryResult | null>(null);
-  const [rows, setRows] = useState<AnalyzedRow[]>([]);
-  const [feedback, setFeedback] = useState<{ success?: boolean; message?: string; error?: string } | null>(null);
+  const [result, setResult] = useState<ReportMlAnalyticsResult | null>(null);
+  const [syncToInventory, setSyncToInventory] = useState(false);
 
-  const handleDownloadSample = () => {
-    const csvContent = [
-      'Kod KEW.PA,Nama Aset,Jenama,Model,No Siri,Tarikh Beli,Harga (RM),Unit Penempatan,Status,Nama Peminjam,Tarikh Pinjam,Tarikh Pulang Dijangka,Jenis Kerosakan,Kos Baiki',
-      'KEWPA-AI-2026-01,Komputer Riba Dell Latitude 5440,Dell,Latitude 5440,DL-5440-991,2026-10-01,4850.00,Unit Teknologi Maklumat,Sedia,,,,,',
-      'KEWPA-AI-2026-02,Kerusi Ergonomik Staf,Apex,ProMesh,APX-202,2026-10-05,680.00,Unit Kewangan,Sedia,,,,,',
-      'KEWPA-AI-2026-03,Mesin Pengimbas Dokumen Fujitsu,Fujitsu,fi-8170,FJ-817-33,2026-10-12,3200.00,Unit Sumber Manusia,Sedia,,,,,',
-      'KEWPA-001-2024,Komputer Desktop Dell Optiplex,Dell,Optiplex,,2026-11-10,0,Unit Teknologi Maklumat,Dipinjam,En. Hafizuddin,2026-11-10,2026-11-20,,',
-      'KEWPA-003-2024,Projektor Epson EB-FH06,Epson,EB-FH06,,2026-11-12,0,Unit Pentadbiran,Rosak,,,,Lampu projektor terbakar & kipas rosak,350.00',
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'contoh_import_bercampur_suk.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    setSelectedFiles(files);
+    setErrorMsg(null);
+    setSaveMessage(null);
   };
 
-  const handleAnalyze = (e: React.FormEvent) => {
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
-    if (!selectedFile) return;
-
-    setFeedback(null);
-    const formData = new FormData();
-    formData.append('file', selectedFile);
-
-    startAnalyzeTransition(async () => {
-      const res = await analyzeSpreadsheetWithAIAction(formData);
-      if (!res.success) {
-        setFeedback({ error: res.error || 'Gagal menganalisa fail.' });
-        setAnalysis(null);
-        setRows([]);
-      } else {
-        setAnalysis(res);
-        setRows(res.rows || []);
-      }
-    });
-  };
-
-  const toggleRow = (rowIndex: number) => {
-    setRows((prev) =>
-      prev.map((r) => (r.rowIndex === rowIndex ? { ...r, selected: !r.selected } : r))
+    const files = Array.from(e.dataTransfer.files).filter((f) =>
+      /\.(xlsx|xls|csv)$/i.test(f.name)
     );
+    if (files.length === 0) {
+      setErrorMsg('Sila lepaskan fail berformat Excel (.xlsx / .xls) atau CSV (.csv) sahaja.');
+      return;
+    }
+    setSelectedFiles(files);
+    setErrorMsg(null);
+    setSaveMessage(null);
   };
 
-  const toggleAll = (checked: boolean) => {
-    setRows((prev) => prev.map((r) => ({ ...r, selected: checked })));
+  const handleAnalyzeUpload = async () => {
+    if (selectedFiles.length === 0) {
+      setErrorMsg('Sila pilih sekurang-kurangnya satu fail Laporan Pemeriksaan Excel/CSV terlebih dahulu.');
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setErrorMsg(null);
+    setSaveMessage(null);
+
+    try {
+      const fd = new FormData();
+      for (const f of selectedFiles) {
+        fd.append('file', f);
+      }
+      const res = await analyzeReportMlAction(fd);
+      if (!res.success) {
+        setErrorMsg(res.error || 'Gagal menganalisis fail.');
+        setResult(null);
+      } else {
+        setResult(res);
+      }
+    } catch {
+      setErrorMsg('Ralat pelayan semasa memproses fail laporan.');
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
-  const handleConfirmImport = () => {
-    if (!analysis || rows.length === 0) return;
-    setFeedback(null);
-
-    startImportTransition(async () => {
-      const res = await confirmImportToDatabaseAction({
-        fileName: analysis.fileName || 'import.csv',
-        modAnalisis: analysis.modAnalisis || 'Gemini 3.8 Flash AI',
-        jenisDataUtama: analysis.jenisDataUtama || 'aset',
-        ringkasanEksekutif: analysis.ringkasanEksekutif || '',
-        rows,
+  const handleSaveSnapshot = async () => {
+    if (!result) return;
+    setIsSaving(true);
+    setErrorMsg(null);
+    setSaveMessage(null);
+    try {
+      const rfAcc = result.evaluasiModel.perbandinganModel[0]?.accuracy || 0;
+      const res = await saveReportAndImportAction({
+        fileName: result.fileName,
+        tahunPemeriksaan: result.tahunPemeriksaan,
+        ringkasanMl: result.ringkasanEksekutif,
+        ketepatanModelCv: rfAcc,
+        statistik: result.statistik,
+        predictions: result.predictions,
+        syncToInventory,
       });
 
       if (!res.success) {
-        setFeedback({ error: res.error || 'Gagal mengimport data.' });
+        setErrorMsg(res.error || 'Gagal menyimpan rekod laporan.');
       } else {
-        setFeedback({ success: true, message: res.message });
-        setAnalysis(null);
-        setRows([]);
-        setSelectedFile(null);
+        setSaveMessage(res.message || 'Rekod laporan berjaya disimpan.');
         router.refresh();
       }
-    });
+    } catch {
+      setErrorMsg('Ralat semasa menyimpan rekod ke pangkalan data.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const selectedCount = rows.filter((r) => r.selected).length;
+  const handleDeleteBatch = async (laporanId: number) => {
+    if (!confirm('Padam rekod sejarah laporan pemeriksaan ini daripada pangkalan data?')) return;
+    setDeletingId(laporanId);
+    try {
+      const res = await deleteReportBatchAction(laporanId);
+      if (res.success) {
+        router.refresh();
+      } else {
+        setErrorMsg(res.error || 'Gagal memadam rekod.');
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Top 8 most frequently relocated asset types from uploaded report
+  const topRelocatedAssets = useMemo<TopAssetChartRow[]>(() => {
+    if (!result) return [];
+    const groups = new Map<
+      string,
+      {
+        nama: string;
+        kategori: string;
+        semua: number;
+        berubah: number;
+        unitCounts: Map<string, number>;
+        locCounts: Map<string, number>;
+      }
+    >();
+
+    for (const p of result.predictions) {
+      const key = p.namaAset.toLowerCase();
+      const g = groups.get(key) || {
+        nama: p.namaAset,
+        kategori: p.kategoriKewpa,
+        semua: 0,
+        berubah: 0,
+        unitCounts: new Map(),
+        locCounts: new Map(),
+      };
+      g.semua++;
+      if (p.statusLokasi !== 'Selari') {
+        g.berubah++;
+        g.unitCounts.set(p.unitRekodKod, (g.unitCounts.get(p.unitRekodKod) || 0) + 1);
+        g.locCounts.set(p.lokasiSebenarBersih, (g.locCounts.get(p.lokasiSebenarBersih) || 0) + 1);
+      }
+      groups.set(key, g);
+    }
+
+    return Array.from(groups.values())
+      .filter((g) => g.berubah > 0)
+      .sort((a, b) => b.berubah - a.berubah || b.semua - a.semua)
+      .slice(0, 8)
+      .map((g) => {
+        const topUnit = Array.from(g.unitCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+        const topLoc = Array.from(g.locCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+        return {
+          namaPenuh: g.nama,
+          labelPendek: g.nama.length > 24 ? g.nama.slice(0, 23) + '…' : g.nama,
+          jumlahBerubah: g.berubah,
+          jumlahSemua: g.semua,
+          kadarBerubah: Math.round((g.berubah / g.semua) * 100),
+          unitDominan: topUnit,
+          lokasiDominan: topLoc,
+          kategori: g.kategori,
+        };
+      });
+  }, [result]);
+
+  // Unit chart comparing actual relocated count vs Random Forest forecast count
+  const unitChartData = useMemo(() => {
+    if (!result) return [];
+    return result.pecahanUnit.map((u) => ({
+      unit: u.unitKod,
+      namaPenuh: u.unitNama,
+      'Berubah Semasa (Unit)': u.tidakSelari + u.berisikoHilang,
+      'Ramalan Seterusnya (Unit)': u.ramalanAsetBermasalah,
+    }));
+  }, [result]);
+
+  const zonePieData = useMemo(() => {
+    if (!result) return [];
+    return result.pecahanZonDestinasi.map((z) => ({
+      name: z.zon,
+      value: z.bilangan,
+      peratus: z.peratus,
+      color: ZONE_COLORS[z.zon] || '#64748b',
+    }));
+  }, [result]);
 
   return (
     <div className="space-y-6">
-      {/* 1. Header Banner */}
-      <div className="bg-gradient-to-r from-[#001A4D] via-[#002B7F] to-indigo-900 text-white rounded-2xl p-6 shadow-md border-b-4 border-amber-400 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-amber-300 shrink-0">
-            <Sparkles className="w-6 h-6" />
+      {/* Top Hero Banner */}
+      <div className="bg-gradient-to-r from-[#002B7F] via-blue-900 to-indigo-950 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
+        <div className="flex items-start gap-4 relative z-10">
+          <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+            <BarChart3 className="w-6 h-6 text-amber-300" />
           </div>
           <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-bold tracking-tight">
-                Analisis & Import Pintar AI (CSV / Excel)
-              </h1>
-              <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-amber-400 text-slate-900 rounded-md">
-                ADMIN SAHAJA
-              </span>
-            </div>
-            <p className="text-xs text-blue-100/90 mt-1 max-w-2xl">
-              Muat naik fail CSV atau Excel (data aset, pinjaman, kerosakan atau bercampur). AI akan mengenal pasti jenis data, menjana ringkasan dashboard, dan meminta pengesahan anda sebelum dimasukkan ke pangkalan data.
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight">
+              Analitik Laporan &amp; Ramalan Perubahan Lokasi Aset
+            </h1>
+            <p className="text-xs text-blue-100 mt-1 max-w-2xl leading-relaxed">
+              Muat naik fail laporan pemeriksaan aset SUK Johor (.xlsx / .xls / .csv) untuk
+              mengenal pasti <strong>aset yang paling kerap berubah lokasi</strong>, aliran
+              perpindahan antara unit, serta ramalan bilangan aset berubah bagi pemeriksaan
+              seterusnya.
             </p>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleDownloadSample}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/20 rounded-xl text-xs font-bold transition-all self-start lg:self-auto shrink-0"
-        >
-          <Download className="w-4 h-4 text-amber-300" />
-          <span>Muat Turun Contoh CSV</span>
-        </button>
+        <div className="h-1 bg-amber-400 absolute bottom-0 left-0 right-0" />
       </div>
 
-      {/* Feedback Banner */}
-      {feedback && (
+      {/* Upload Dropzone Card */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
         <div
-          className={`p-4 rounded-xl text-sm flex items-start gap-3 border ${
-            feedback.error
-              ? 'bg-rose-50 text-rose-800 border-rose-200'
-              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-          }`}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          className="border-2 border-dashed border-slate-300 hover:border-[#002B7F] hover:bg-blue-50/30 transition-all rounded-2xl p-6 text-center cursor-pointer"
         >
-          {feedback.error ? (
-            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-          ) : (
-            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
-          )}
-          <span className="font-medium">{feedback.error || feedback.message}</span>
-        </div>
-      )}
-
-      {/* 3. File Upload Form */}
-      <form
-        onSubmit={handleAnalyze}
-        className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-blue-700" />
-            <span>Langkah 1: Muat Naik Fail CSV atau Excel</span>
-          </h2>
-          <span className="text-[11px] text-slate-400">Sokongan: .csv, .xlsx, .xls (Maks 150 baris/batch)</span>
-        </div>
-
-        <label className="block border-2 border-dashed border-slate-300 hover:border-blue-500 rounded-2xl p-8 text-center cursor-pointer transition-colors bg-slate-50/50">
           <input
+            ref={fileInputRef}
             type="file"
-            accept=".csv,.xlsx,.xls"
+            multiple
+            accept=".xlsx,.xls,.csv"
+            onChange={handleFileChange}
             className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0] || null;
-              setSelectedFile(f);
-              setFeedback(null);
-            }}
           />
-          <UploadCloud className="w-10 h-10 text-blue-600 mx-auto mb-2" />
-          {selectedFile ? (
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-slate-800">{selectedFile.name}</p>
-              <p className="text-xs text-slate-500">
-                Saiz: {(selectedFile.size / 1024).toFixed(1)} KB &bull; Klik untuk tukar fail lain
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-1">
-              <p className="text-sm font-bold text-slate-700">
-                Klik untuk pilih fail CSV / Excel dari komputer anda
-              </p>
-              <p className="text-xs text-slate-400">
-                Nama kolum tak perlu seragam — AI akan padankan secara automatik mengikut piawaian KEW.PA
-              </p>
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-[#002B7F] flex items-center justify-center mx-auto mb-3">
+            <UploadCloud className="w-6 h-6" />
+          </div>
+          <h2 className="text-sm font-bold text-slate-800">
+            Muat Naik Fail Laporan Pemeriksaan Aset (Excel / CSV)
+          </h2>
+
+          {selectedFiles.length > 0 && (
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {selectedFiles.map((f, i) => (
+                <span
+                  key={`${f.name}-${i}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold bg-blue-50 text-[#002B7F] border border-blue-200 px-3 py-1.5 rounded-xl"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>{f.name}</span>
+                  <span className="text-[10px] text-slate-500">
+                    ({(f.size / 1024).toFixed(1)} KB)
+                  </span>
+                </span>
+              ))}
             </div>
           )}
-        </label>
+        </div>
 
-        <div className="flex justify-end">
+        <div className="mt-4 flex justify-end">
           <button
-            type="submit"
-            disabled={!selectedFile || isAnalyzing}
-            className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#002B7F] hover:bg-blue-900 disabled:bg-slate-400 text-white rounded-xl text-xs font-bold shadow-md transition-all"
+            type="button"
+            onClick={handleAnalyzeUpload}
+            disabled={isAnalyzing || selectedFiles.length === 0}
+            className="w-full sm:w-auto px-5 py-2.5 bg-[#002B7F] hover:bg-[#001f5c] disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             {isAnalyzing ? (
               <>
-                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>AI Sedang Menganalisis & Meringkaskan...</span>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Menjalankan Analitik &amp; Ramalan...</span>
               </>
             ) : (
               <>
-                <Sparkles className="w-4 h-4 text-amber-300" />
-                <span>Analisis & Jana Ringkasan Dashboard</span>
+                <BarChart3 className="w-4 h-4" />
+                <span>Jana Dashboard Analitik &amp; Ramalan</span>
               </>
             )}
           </button>
         </div>
-      </form>
 
-      {/* 4. AI Summary Dashboard & Preview Confirmation */}
-      {analysis && analysis.statistik && (
-        <div className="space-y-6 animate-in fade-in duration-200">
-          {/* Summary KPI Cards */}
-          <div className="bg-white rounded-2xl border-2 border-blue-200 p-6 shadow-md space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
-              <div>
+        {errorMsg && (
+          <div className="mt-4 p-3.5 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-2.5 text-xs text-rose-800">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Pengesahan / Analisis Gagal</p>
+              <p className="mt-0.5">{errorMsg}</p>
+            </div>
+          </div>
+        )}
+
+        {saveMessage && (
+          <div className="mt-4 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2.5 text-xs text-emerald-800">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">Berjaya Disimpan ke Pangkalan Data</p>
+              <p className="mt-0.5">{saveMessage}</p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* =================================================================== */}
+      {/* LIVE ANALYTICS & ML FORECAST DASHBOARD                              */}
+      {/* =================================================================== */}
+      {result && (
+        <div className="space-y-6">
+          {/* Row 1: 4 Clean KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs relative overflow-hidden">
+              <p className="text-xs font-semibold text-slate-500">Jumlah Rekod Laporan</p>
+              <h3 className="text-2xl font-bold text-slate-900 mt-1">
+                {result.statistik.jumlahRekod}
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-1">
+                {result.statistik.hartaModal} Harta Modal &bull; {result.statistik.asetBernilaiRendah} Nilai Rendah
+              </p>
+              {result.jumlahTypoDibetulkan > 0 && (
+                <p className="text-[10px] text-[#002B7F] font-semibold mt-0.5">
+                  {result.jumlahTypoDibetulkan} ejaan/varian lokasi dibersihkan
+                </p>
+              )}
+              <div className="h-1 bg-[#002B7F] absolute bottom-0 left-0 right-0" />
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs relative overflow-hidden">
+              <p className="text-xs font-semibold text-slate-500">Kekal di Lokasi Rekod</p>
+              <h3 className="text-2xl font-bold text-emerald-600 mt-1">
+                {result.statistik.selari}
+              </h3>
+              <p className="text-[11px] text-emerald-700 font-medium mt-1">
+                {(100 - result.statistik.kadarKetidakselarasan).toFixed(1)}% selari dengan daftar asal
+              </p>
+              <div className="h-1 bg-emerald-500 absolute bottom-0 left-0 right-0" />
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs relative overflow-hidden">
+              <p className="text-xs font-semibold text-slate-500">Berubah Lokasi / Tiada Rekod</p>
+              <h3 className="text-2xl font-bold text-amber-600 mt-1">
+                {result.statistik.beradaDiTempatLain + result.statistik.berisikoHilang}
+              </h3>
+              <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                {result.statistik.kadarKetidakselarasan}% berada di luar unit asal
+              </p>
+              <div className="h-1 bg-amber-500 absolute bottom-0 left-0 right-0" />
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs relative overflow-hidden">
+              <p className="text-xs font-semibold text-slate-500">Ramalan (Pemeriksaan Seterusnya)</p>
+              <h3 className="text-2xl font-bold text-indigo-700 mt-1">
+                ~{result.statistik.ramalanJumlahBermasalah} Aset
+              </h3>
+              <p className="text-[11px] text-slate-600 mt-1">
+                Jangkaan aset berkemungkinan berubah lokasi
+              </p>
+              <div className="h-1 bg-indigo-600 absolute bottom-0 left-0 right-0" />
+            </div>
+          </div>
+
+          {/* Row 2: Executive Summary + Save to Database Action */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+              <div className="flex-1 space-y-3">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5 text-blue-700" />
-                    <span>Dashboard Ringkasan AI: {analysis.fileName}</span>
-                  </h2>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-900">
-                    {analysis.modAnalisis}
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#002B7F]">
+                    Ringkasan Eksekutif &amp; Cadangan Semakan
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 uppercase">
-                    Jenis: {analysis.jenisDataUtama}
+                  <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                    {result.formatDikesan} &bull; Tahun {result.tahunPemeriksaan}
                   </span>
                 </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setAnalysis(null);
-                  setRows([]);
-                }}
-                className="text-xs text-slate-400 hover:text-slate-700 flex items-center gap-1 self-start sm:self-auto"
-              >
-                <X className="w-4 h-4" /> Tutup Pratonton
-              </button>
-            </div>
-
-            {/* KPI Grid */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5 text-blue-600" /> Jumlah Rekod
-                </span>
-                <p className="text-2xl font-black text-slate-900 mt-1">
-                  {analysis.statistik.jumlahRekod}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {analysis.statistik.rekodAset} Aset &bull; {analysis.statistik.rekodPinjaman} Pinjam &bull; {analysis.statistik.rekodKerosakan} Rosak
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200">
-                <span className="text-[11px] font-semibold text-blue-800 uppercase flex items-center gap-1">
-                  <Coins className="w-3.5 h-3.5 text-blue-700" /> Jumlah Nilai Aset
-                </span>
-                <p className="text-xl font-black text-[#002B7F] mt-1">
-                  {formatRM(analysis.statistik.jumlahNilaiRM)}
-                </p>
-                <p className="text-[11px] text-blue-700 mt-0.5">
-                  Anggaran kos baiki: {formatRM(analysis.statistik.jumlahKosBaikiRM)}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200">
-                <span className="text-[11px] font-semibold text-indigo-800 uppercase">
-                  Harta Modal (KEW.PA-2)
-                </span>
-                <p className="text-2xl font-black text-indigo-900 mt-1">
-                  {analysis.statistik.hartaModal}
-                </p>
-                <p className="text-[11px] text-indigo-700 mt-0.5">Nilai &ge; RM 2,000.00</p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
-                <span className="text-[11px] font-semibold text-amber-800 uppercase">
-                  Bernilai Rendah (KEW.PA-3)
-                </span>
-                <p className="text-2xl font-black text-amber-900 mt-1">
-                  {analysis.statistik.asetBernilaiRendah}
-                </p>
-                <p className="text-[11px] text-amber-700 mt-0.5">Nilai &lt; RM 2,000.00</p>
-              </div>
-            </div>
-
-            {/* Executive Summary + Unit Breakdown + Warnings */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="lg:col-span-2 p-4 rounded-xl bg-gradient-to-br from-slate-900 to-slate-800 text-white space-y-3">
-                <div className="flex items-center gap-2 text-amber-300 font-bold text-xs uppercase tracking-wider">
-                  <Sparkles className="w-4 h-4" />
-                  <span>Ringkasan Eksekutif AI</span>
-                </div>
-                <p className="text-xs leading-relaxed text-slate-100">
-                  {analysis.ringkasanEksekutif}
-                </p>
-
-                {analysis.cadanganTindakan && analysis.cadanganTindakan.length > 0 && (
-                  <div className="pt-2 border-t border-slate-700">
-                    <span className="text-[11px] font-bold text-emerald-300 block mb-1">
-                      Cadangan Tindakan Admin:
-                    </span>
-                    <ul className="list-disc list-inside text-[11px] text-slate-300 space-y-1">
-                      {analysis.cadanganTindakan.map((c, i) => (
-                        <li key={i}>{c}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4 text-blue-700" />
-                  Pecahan Mengikut Unit
-                </span>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto text-xs">
-                  {analysis.pecahanUnit?.map((u, idx) => (
-                    <div key={idx} className="flex justify-between items-center py-1 border-b border-slate-200/70">
-                      <span className="text-slate-700 font-medium truncate pr-2">{u.unit}</span>
-                      <span className="font-bold text-slate-900 whitespace-nowrap">
-                        {u.jumlah} rekod
-                      </span>
-                    </div>
+                <p className="text-xs text-slate-700 leading-relaxed">{result.ringkasanEksekutif}</p>
+                <ul className="space-y-1.5">
+                  {result.cadanganTindakan.map((c, idx) => (
+                    <li key={idx} className="text-xs text-slate-600 flex items-start gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                      <span>{c}</span>
+                    </li>
                   ))}
-                </div>
+                </ul>
+              </div>
 
-                {analysis.isuKualiti && analysis.isuKualiti.length > 0 && (
-                  <div className="pt-2 border-t border-slate-200">
-                    <span className="text-[11px] font-bold text-rose-700 flex items-center gap-1 mb-1">
-                      <AlertTriangle className="w-3.5 h-3.5" /> Amaran Kualiti Data:
-                    </span>
-                    <ul className="list-disc list-inside text-[11px] text-rose-700 space-y-0.5">
-                      {analysis.isuKualiti.map((isu, i) => (
-                        <li key={i}>{isu}</li>
+              <div className="lg:w-80 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 shrink-0">
+                <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <Database className="w-4 h-4 text-[#002B7F]" />
+                  <span>Simpan Rekod &amp; Jejak Kekerapan</span>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Menyimpan laporan ini membolehkan sistem menjejak kekerapan aset yang sama berulang
+                  kali berubah lokasi merentas pemeriksaan.
+                </p>
+                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={syncToInventory}
+                    onChange={(e) => setSyncToInventory(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-[#002B7F]"
+                  />
+                  <span>
+                    Turut daftar / kemaskini rekod ke inventori utama aset
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleSaveSnapshot}
+                  disabled={isSaving}
+                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {isSaving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Database className="w-4 h-4" />
+                  )}
+                  <span>Simpan Laporan ke Pangkalan Data</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Row 3: Top Relocated Assets Chart + Destination Zone Pie Chart */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Horizontal Bar Chart: Most Frequently Relocated Assets */}
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+              <div className="mb-4">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Aset Paling Kerap Berubah Lokasi (Top 8)
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Jenis aset yang paling banyak ditemui di lokasi berbeza daripada daftar asal.
+                </p>
+              </div>
+              {topRelocatedAssets.length === 0 ? (
+                <div className="h-72 flex items-center justify-center text-xs text-slate-400">
+                  Semua aset dalam laporan ini kekal di lokasi asal.
+                </div>
+              ) : (
+                <div className="h-72 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={topRelocatedAssets}
+                      layout="vertical"
+                      margin={{ top: 6, right: 56, left: 6, bottom: 6 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
+                      <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} />
+                      <YAxis
+                        type="category"
+                        dataKey="labelPendek"
+                        width={155}
+                        tick={{ fontSize: 11, fill: '#1e293b', fontWeight: 600 }}
+                      />
+                      <Tooltip
+                        content={<AssetRelocTooltip />}
+                        cursor={{ fill: 'rgba(59, 130, 246, 0.08)' }}
+                      />
+                      <Bar
+                        dataKey="jumlahBerubah"
+                        fill="#2563eb"
+                        radius={[0, 6, 6, 0]}
+                        barSize={20}
+                        minPointSize={10}
+                      >
+                        <LabelList
+                          dataKey="jumlahBerubah"
+                          position="right"
+                          formatter={(val: unknown) => `${val} unit`}
+                          style={{ fontSize: '11px', fontWeight: 700, fill: '#0f172a' }}
+                        />
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+
+            {/* Pie Chart: Destination Zone Distribution */}
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+              <div className="mb-4">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Taburan Zon Lokasi Sebenar Aset
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Ke mana aset SUK Johor paling kerap berada semasa pemeriksaan fizikal.
+                </p>
+              </div>
+              <div className="h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={zonePieData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="45%"
+                      innerRadius={52}
+                      outerRadius={82}
+                      paddingAngle={2}
+                    >
+                      {zonePieData.map((entry, idx) => (
+                        <Cell key={`cell-${idx}`} fill={entry.color} />
                       ))}
-                    </ul>
-                  </div>
+                    </Pie>
+                    <Tooltip
+                      formatter={(val: unknown) => [`${val} aset`, 'Bilangan']}
+                      contentStyle={{
+                        backgroundColor: '#f0f9ff',
+                        borderColor: '#38bdf8',
+                        borderWidth: '2px',
+                        fontSize: '12px',
+                        borderRadius: '12px',
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Row 4: Unit Relocation Comparison (Actual vs ML Forecast) + Dominant Flows */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Bar Chart: Actual vs Forecast Relocations per Unit */}
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+              <div className="mb-4">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Bilangan Aset Berubah Lokasi Mengikut Unit (Semasa vs Ramalan)
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Perbandingan bilangan aset berubah lokasi semasa dengan jangkaan pemeriksaan seterusnya.
+                </p>
+              </div>
+              <div className="h-72 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={unitChartData} margin={{ top: 12, right: 12, left: -12, bottom: 8 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                    <XAxis dataKey="unit" tick={{ fontSize: 11, fill: '#334155' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#64748b' }} allowDecimals={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#f0f9ff',
+                        borderColor: '#38bdf8',
+                        borderWidth: '2px',
+                        fontSize: '12px',
+                        borderRadius: '12px',
+                      }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '11px' }} />
+                    <Bar dataKey="Berubah Semasa (Unit)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Ramalan Seterusnya (Unit)" fill="#002B7F" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Top Movement Flows */}
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                <div className="flex items-center gap-2">
+                  <MapPinOff className="w-4 h-4 text-amber-600" />
+                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                    Aliran Pergerakan Dominan
+                  </h3>
+                </div>
+                <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                  Top {result.aliranPergerakan.length}
+                </span>
+              </div>
+              <div className="p-4 space-y-3 max-h-80 overflow-y-auto">
+                {result.aliranPergerakan.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-6">
+                    Semua aset berada selari di unit rekod.
+                  </p>
+                ) : (
+                  result.aliranPergerakan.map((flow, i) => (
+                    <div key={i} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-mono font-bold text-[#002B7F] bg-blue-50 px-1.5 py-0.5 rounded shrink-0">
+                            {flow.dariUnitKod}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="font-semibold text-slate-800 truncate" title={flow.keLokasi}>
+                            {flow.keLokasi}
+                          </span>
+                        </div>
+                        <span className="font-bold text-slate-700 shrink-0">
+                          {flow.bilangan} ({flow.peratus}%)
+                        </span>
+                      </div>
+                      <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#002B7F] rounded-full"
+                          style={{ width: `${Math.min(100, Math.max(4, flow.peratus))}%` }}
+                        />
+                      </div>
+                      <div className="text-[10px] text-slate-400">Zon: {flow.zonDestinasi}</div>
+                    </div>
+                  ))
                 )}
               </div>
             </div>
           </div>
 
-          {/* 5. Preview Table & Admin Confirmation */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                  <Info className="w-4 h-4 text-blue-700" />
-                  <span>Langkah 2: Pratonton & Pengesahan Sebelum Masuk Database</span>
+          {/* Row 5: Clean Unit Forecast Summary Table (No Kritikal/Tinggi Risk Badges) */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <Target className="w-4 h-4 text-[#002B7F]" />
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                  Ringkasan &amp; Ramalan Perubahan Lokasi Mengikut Unit
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Semak pemetaan data di bawah. Anda boleh nyahpilih baris yang tidak mahu diimport. ({selectedCount} daripada {rows.length} dipilih)
-                </p>
               </div>
-
-              <button
-                type="button"
-                onClick={handleConfirmImport}
-                disabled={isImporting || selectedCount === 0}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-600/20 transition-all shrink-0"
-              >
-                {isImporting ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Sedang Memasukkan ke Database...</span>
-                  </>
-                ) : (
-                  <>
-                    <Database className="w-4 h-4" />
-                    <span>Sahkan & Import {selectedCount} Rekod</span>
-                  </>
-                )}
-              </button>
+              <span className="text-[10px] font-bold bg-blue-100 text-[#002B7F] px-2 py-0.5 rounded-full">
+                {result.pecahanUnit.length} Unit
+              </span>
             </div>
-
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-white border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold">
                   <tr>
-                    <th className="py-3 px-3 w-10 text-center">
-                      <input
-                        type="checkbox"
-                        checked={selectedCount === rows.length && rows.length > 0}
-                        onChange={(e) => toggleAll(e.target.checked)}
-                        className="rounded text-blue-600"
-                      />
-                    </th>
-                    <th className="py-3 px-3">Jenis</th>
-                    <th className="py-3 px-3">Kod KEW.PA & Nama Aset</th>
-                    <th className="py-3 px-3">Kategori (Auto)</th>
-                    <th className="py-3 px-3 text-right">Harga (RM)</th>
-                    <th className="py-3 px-3">Unit Penempatan</th>
-                    <th className="py-3 px-3">Butiran Tambahan / Amaran</th>
+                    <th className="py-2.5 px-4">Unit</th>
+                    <th className="py-2.5 px-3 text-center">Jumlah Aset</th>
+                    <th className="py-2.5 px-3 text-center">Kekal di Rekod</th>
+                    <th className="py-2.5 px-3 text-center">Berubah Lokasi</th>
+                    <th className="py-2.5 px-3 text-center">Ramalan Seterusnya</th>
+                    <th className="py-2.5 px-4">Lokasi Tumpuan Utama</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {rows.map((r) => (
-                    <tr
-                      key={r.rowIndex}
-                      className={`transition-colors ${r.selected ? 'hover:bg-slate-50' : 'bg-slate-100/60 opacity-50'}`}
-                    >
-                      <td className="py-3 px-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={r.selected}
-                          onChange={() => toggleRow(r.rowIndex)}
-                          className="rounded text-blue-600"
-                        />
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {result.pecahanUnit.map((u) => (
+                    <tr key={u.unitKod} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 px-4">
+                        <div className="font-mono font-bold text-[#002B7F]">{u.unitKod}</div>
+                        <div className="text-[10px] text-slate-500">{u.unitNama}</div>
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            r.jenis_rekod === 'aset'
-                              ? 'bg-blue-100 text-blue-800'
-                              : r.jenis_rekod === 'pinjaman'
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
-                          {r.jenis_rekod}
-                        </span>
+                      <td className="py-2.5 px-3 text-center font-semibold text-slate-800">
+                        {u.jumlahAset}
                       </td>
-                      <td className="py-3 px-3">
-                        <div className="font-bold text-slate-900">{r.aset_nama}</div>
-                        <div className="font-mono text-[11px] text-blue-800 font-semibold">
-                          {r.aset_kod_kewpa}
-                        </div>
+                      <td className="py-2.5 px-3 text-center font-medium text-emerald-700">
+                        {u.selari}
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        {r.jenis_rekod === 'aset' ? (
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              r.aset_kategori === 'Harta Modal'
-                                ? 'bg-indigo-100 text-indigo-800'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {r.aset_kategori}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
+                      <td className="py-2.5 px-3 text-center font-bold text-amber-700">
+                        {u.tidakSelari + u.berisikoHilang} ({u.kadarKetidakselarasan}%)
                       </td>
-                      <td className="py-3 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                        {r.jenis_rekod === 'aset'
-                          ? formatRM(r.aset_harga)
-                          : r.jenis_rekod === 'kerosakan'
-                          ? `Baiki: ${formatRM(r.kos_baiki || 0)}`
-                          : '-'}
+                      <td className="py-2.5 px-3 text-center font-bold text-[#002B7F]">
+                        ~{u.ramalanAsetBermasalah} aset
                       </td>
-                      <td className="py-3 px-3 text-slate-700">{r.unit_nama_atau_kod}</td>
-                      <td className="py-3 px-3 max-w-xs">
-                        {r.jenis_rekod === 'pinjaman' && (
-                          <span className="block text-[11px] text-slate-700">
-                            Peminjam: <strong>{r.peminjam_nama}</strong> ({r.tarikh_pulang_dijangka})
-                          </span>
-                        )}
-                        {r.jenis_rekod === 'kerosakan' && (
-                          <span className="block text-[11px] text-rose-700">
-                            {r.jenis_kerosakan}
-                          </span>
-                        )}
-                        {r.amaran && (
-                          <span className="inline-flex items-center gap-1 text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 mt-0.5">
-                            <AlertTriangle className="w-3 h-3" /> {r.amaran}
-                          </span>
-                        )}
+                      <td className="py-2.5 px-4 text-xs text-slate-700">
+                        {u.destinasiDominan}
                       </td>
                     </tr>
                   ))}
@@ -506,59 +751,118 @@ export default function ImportAiClient({ logs }: ImportAiClientProps) {
         </div>
       )}
 
-      {/* 6. Recent AI Import History */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
-            <History className="w-4 h-4 text-slate-600" />
-            <span>Sejarah Ringkasan & Import AI ({logs.length})</span>
-          </h3>
-          <span className="text-xs text-slate-400">tbl_import_ai_log</span>
+      {/* =================================================================== */}
+      {/* MULTI-REPORT HISTORY & REPEAT RELOCATION FREQUENCY (FROM MYSQL)     */}
+      {/* =================================================================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Saved Audit Report Batches */}
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet className="w-4 h-4 text-[#002B7F]" />
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Sejarah Laporan Pemeriksaan Disimpan (Multi-Laporan)
+              </h3>
+            </div>
+            <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+              {initialBatches.length} Laporan
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            {initialBatches.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-400">
+                Belum ada laporan pemeriksaan disimpan. Muat naik fail Excel/CSV dan klik{' '}
+                <strong>Simpan Laporan ke Pangkalan Data</strong> untuk mula menjejak sejarah kekerapan.
+              </div>
+            ) : (
+              <table className="w-full text-left border-collapse">
+                <thead className="border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold bg-white">
+                  <tr>
+                    <th className="py-2.5 px-4">Fail Laporan</th>
+                    <th className="py-2.5 px-2 text-center">Tahun</th>
+                    <th className="py-2.5 px-2 text-center">Rekod</th>
+                    <th className="py-2.5 px-2 text-center">Berubah Lokasi</th>
+                    <th className="py-2.5 px-3 text-center">Tindakan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs">
+                  {initialBatches.map((b) => (
+                    <tr key={b.laporan_id} className="hover:bg-slate-50/60">
+                      <td className="py-2.5 px-4">
+                        <div className="font-semibold text-slate-800 max-w-[240px] truncate" title={b.nama_fail}>
+                          {b.nama_fail}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          Oleh {b.uploaded_by_nama || 'Admin'}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-700">
+                        {b.tahun_pemeriksaan}
+                      </td>
+                      <td className="py-2.5 px-2 text-center text-slate-700">{b.jumlah_rekod}</td>
+                      <td className="py-2.5 px-2 text-center font-bold text-amber-700">
+                        {b.jumlah_tidak_selari + b.jumlah_berisiko_hilang} ({b.kadar_ketidakselarasan}%)
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBatch(b.laporan_id)}
+                          disabled={deletingId === b.laporan_id}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Padam laporan sejarah"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         </div>
 
-        {logs.length === 0 ? (
-          <div className="p-6 text-center text-slate-400 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
-            Belum ada sejarah import AI setakat ini.
+        {/* Repeat Relocated Assets Across Reports */}
+        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div className="flex items-center gap-2">
+              <Repeat className="w-4 h-4 text-[#002B7F]" />
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Aset Berulang Kali Berubah Lokasi
+              </h3>
+            </div>
+            <span className="text-[10px] font-bold bg-blue-100 text-[#002B7F] px-2 py-0.5 rounded-full">
+              Top {initialRepeatOffenders.length}
+            </span>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase">
-                <tr>
-                  <th className="py-2.5 px-3">Tarikh</th>
-                  <th className="py-2.5 px-3">Nama Fail</th>
-                  <th className="py-2.5 px-3">Jenis & Mod</th>
-                  <th className="py-2.5 px-3">Rekod Berjaya</th>
-                  <th className="py-2.5 px-3">Ringkasan AI</th>
-                  <th className="py-2.5 px-3 text-right">Nilai Import</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {logs.map((log) => (
-                  <tr key={log.import_id} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
-                      {formatTarikh(log.created_at)}
-                    </td>
-                    <td className="py-2.5 px-3 font-bold text-slate-800">{log.nama_fail}</td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 font-bold text-[10px] uppercase mr-1">
-                        {log.jenis_data}
-                      </span>
-                      <span className="text-[10px] text-slate-500">{log.mod_analisis}</span>
-                    </td>
-                    <td className="py-2.5 px-3 font-semibold text-emerald-700 whitespace-nowrap">
-                      {log.rekod_berjaya} / {log.jumlah_rekod}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600 max-w-md">{log.ringkasan_ai}</td>
-                    <td className="py-2.5 px-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                      {formatRM(Number(log.jumlah_nilai || 0))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="p-4 divide-y divide-slate-100 max-h-80 overflow-y-auto">
+            {initialRepeatOffenders.length === 0 ? (
+              <div className="p-5 text-center text-xs text-slate-400">
+                Simpan laporan pemeriksaan untuk mula menjejak kekerapan aset yang sama berubah lokasi.
+              </div>
+            ) : (
+              initialRepeatOffenders.map((item) => (
+                <div key={item.aset_kod_kewpa} className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-mono font-bold text-[#002B7F]">
+                      {item.aset_kod_kewpa}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-800 truncate">{item.aset_nama}</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">
+                      {item.unit_rekod_kod} &rarr; <strong>{item.lokasi_terkini}</strong>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="inline-block text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                      {item.kekerapan_tidak_selari}/{item.jumlah_laporan}x berubah
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

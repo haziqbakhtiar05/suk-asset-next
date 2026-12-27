@@ -1,4 +1,29 @@
-import pool, { AssetRecord, DamageHistoryRecord, ImportAiLogRecord, LoanRecord, PelupusanRecord, UnitRecord } from './db';
+import pool, {
+  AssetRecord,
+  DamageHistoryRecord,
+  ImportAiLogRecord,
+  LaporanPemeriksaanRecord,
+  LoanRecord,
+  PelupusanRecord,
+  RekodPemeriksaanRecord,
+  UnitRecord,
+} from './db';
+import {
+  buildBaselineTrainingSamples,
+  buildFeatureVector,
+  RandomForestClassifier,
+  type HistoricalFrequencyRecord,
+  type MLTrainingSample,
+} from './ml/placement-ml-engine';
+import {
+  classifyAssetTypeAndMobility,
+  classifyLocationAndDestination,
+  fixCommonMalayTypos,
+  type AssetMobilityClass,
+  type DestinationZone,
+  type MobilityLevel,
+} from './ml/report-parser';
+import { BASELINE_SUK_2025 } from './ml/baseline-suk-2025';
 import { RowDataPacket } from 'mysql2';
 
 export interface SystemStats {
@@ -75,7 +100,7 @@ export async function getSystemStats(unitId?: number | null): Promise<SystemStat
       stats.total_nilai = Number(r.total_nilai || 0);
     }
 
-    // Calculate overdue loans
+    // Calculate overdue loans (termasuk aset yang dipinjam oleh unit ini)
     let overdueSql = `
       SELECT COUNT(*) as count 
       FROM tbl_pinjaman p
@@ -84,13 +109,29 @@ export async function getSystemStats(unitId?: number | null): Promise<SystemStat
     `;
     const overdueParams: number[] = [];
     if (unitId) {
-      overdueSql += ' AND a.unit_id_penempatan = ?';
-      overdueParams.push(unitId);
+      overdueSql += ' AND (a.unit_id_penempatan = ? OR p.unit_peminjam_id = ?)';
+      overdueParams.push(unitId, unitId);
     }
 
     const [overdueRows] = await pool.query<RowDataPacket[]>(overdueSql, overdueParams);
     if (overdueRows && overdueRows.length > 0) {
       stats.pinjaman_lewat = Number(overdueRows[0].count || 0);
+    }
+
+    // Untuk PIC Unit: turut kira aset unit lain yang sedang dipinjam masuk oleh unit ini
+    if (unitId) {
+      const [borrowedInRows] = await pool.query<RowDataPacket[]>(
+        `SELECT COUNT(DISTINCT p.aset_id) as count
+         FROM tbl_pinjaman p
+         JOIN tbl_aset a ON p.aset_id = a.aset_id
+         WHERE p.status = 'Aktif'
+           AND p.unit_peminjam_id = ?
+           AND a.unit_id_penempatan != ?`,
+        [unitId, unitId]
+      );
+      if (borrowedInRows && borrowedInRows.length > 0) {
+        stats.dipinjam += Number(borrowedInRows[0].count || 0);
+      }
     }
   } catch (err) {
     console.error('Error fetching system stats:', err);
@@ -114,8 +155,8 @@ export async function getOverdueLoans(unitId?: number | null): Promise<OverdueLo
     const params: number[] = [];
 
     if (unitId) {
-      sql += ' AND a.unit_id_penempatan = ?';
-      params.push(unitId);
+      sql += ' AND (a.unit_id_penempatan = ? OR p.unit_peminjam_id = ?)';
+      params.push(unitId, unitId);
     }
 
     sql += ' ORDER BY lewat_hari DESC';
@@ -259,10 +300,14 @@ export async function getAssets(filter?: {
   kategori?: string;
   status?: string;
   unit_id?: number;
+  pic_unit_id?: number;
 }): Promise<AssetRecord[]> {
   try {
     let sql = `
-      SELECT a.*, u.unit_nama, u.unit_kod 
+      SELECT a.*, u.unit_nama, u.unit_kod,
+             (SELECT p.unit_peminjam_id FROM tbl_pinjaman p WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_unit_id,
+             (SELECT pu.unit_nama FROM tbl_pinjaman p LEFT JOIN tbl_unit pu ON p.unit_peminjam_id = pu.unit_id WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_unit_nama,
+             (SELECT p.peminjam_nama FROM tbl_pinjaman p WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_nama
       FROM tbl_aset a 
       LEFT JOIN tbl_unit u ON a.unit_id_penempatan = u.unit_id 
       WHERE 1=1
@@ -287,7 +332,18 @@ export async function getAssets(filter?: {
       sql += " AND a.aset_status != 'Dilupuskan'";
     }
 
-    if (filter?.unit_id) {
+    if (filter?.pic_unit_id) {
+      sql += ` AND (
+        a.unit_id_penempatan = ?
+        OR EXISTS (
+          SELECT 1 FROM tbl_pinjaman p
+          WHERE p.aset_id = a.aset_id
+            AND p.status = 'Aktif'
+            AND p.unit_peminjam_id = ?
+        )
+      )`;
+      params.push(filter.pic_unit_id, filter.pic_unit_id);
+    } else if (filter?.unit_id) {
       sql += ' AND a.unit_id_penempatan = ?';
       params.push(filter.unit_id);
     }
@@ -303,7 +359,7 @@ export async function getAssets(filter?: {
 }
 
 // 8. Get Single Asset by ID
-export async function getAssetById(id: number): Promise<{ asset: AssetRecord | null; damageHistory: DamageHistoryRecord[] }> {
+export async function getAssetById(id: number): Promise<{ asset: AssetRecord | null; damageHistory: DamageHistoryRecord[]; activeLoan: LoanRecord | null }> {
   try {
     const [rows] = await pool.query<RowDataPacket[]>(
       `SELECT a.*, u.unit_nama, u.unit_kod 
@@ -314,7 +370,7 @@ export async function getAssetById(id: number): Promise<{ asset: AssetRecord | n
     );
 
     if (!rows || rows.length === 0) {
-      return { asset: null, damageHistory: [] };
+      return { asset: null, damageHistory: [], activeLoan: null };
     }
 
     const [damageRows] = await pool.query<RowDataPacket[]>(
@@ -326,12 +382,23 @@ export async function getAssetById(id: number): Promise<{ asset: AssetRecord | n
       [id]
     );
 
+    const [loanRows] = await pool.query<RowDataPacket[]>(
+      `SELECT p.*, u.unit_nama, u.unit_kod
+       FROM tbl_pinjaman p
+       LEFT JOIN tbl_unit u ON p.unit_peminjam_id = u.unit_id
+       WHERE p.aset_id = ? AND p.status = 'Aktif'
+       ORDER BY p.pinjaman_id DESC
+       LIMIT 1`,
+      [id]
+    );
+
     return {
       asset: rows[0] as AssetRecord,
       damageHistory: damageRows as DamageHistoryRecord[],
+      activeLoan: loanRows && loanRows.length > 0 ? (loanRows[0] as LoanRecord) : null,
     };
   } catch {
-    return { asset: null, damageHistory: [] };
+    return { asset: null, damageHistory: [], activeLoan: null };
   }
 }
 
@@ -352,8 +419,8 @@ export async function getActiveLoans(unitId?: number | null): Promise<LoanRecord
     const params: number[] = [];
 
     if (unitId) {
-      sql += ' AND a.unit_id_penempatan = ?';
-      params.push(unitId);
+      sql += ' AND (a.unit_id_penempatan = ? OR p.unit_peminjam_id = ?)';
+      params.push(unitId, unitId);
     }
 
     sql += ' ORDER BY p.tarikh_pulang_dijangka ASC';
@@ -367,18 +434,26 @@ export async function getActiveLoans(unitId?: number | null): Promise<LoanRecord
 }
 
 // 12. Get Completed Loans
-export async function getCompletedLoans(limit = 20): Promise<LoanRecord[]> {
+export async function getCompletedLoans(limit = 20, unitId?: number | null): Promise<LoanRecord[]> {
   try {
-    const [rows] = await pool.query<RowDataPacket[]>(
-      `SELECT p.*, a.aset_kod_kewpa, a.aset_nama, u.unit_nama 
-       FROM tbl_pinjaman p
-       JOIN tbl_aset a ON p.aset_id = a.aset_id
-       LEFT JOIN tbl_unit u ON p.unit_peminjam_id = u.unit_id
-       WHERE p.status = 'Selesai'
-       ORDER BY p.tarikh_pulang_sebenar DESC
-       LIMIT ?`,
-      [limit]
-    );
+    let sql = `
+      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, u.unit_nama 
+      FROM tbl_pinjaman p
+      JOIN tbl_aset a ON p.aset_id = a.aset_id
+      LEFT JOIN tbl_unit u ON p.unit_peminjam_id = u.unit_id
+      WHERE p.status = 'Selesai'
+    `;
+    const params: number[] = [];
+
+    if (unitId) {
+      sql += ' AND (a.unit_id_penempatan = ? OR p.unit_peminjam_id = ?)';
+      params.push(unitId, unitId);
+    }
+
+    sql += ' ORDER BY p.tarikh_pulang_sebenar DESC LIMIT ?';
+    params.push(limit);
+
+    const [rows] = await pool.query<RowDataPacket[]>(sql, params);
     return rows as LoanRecord[];
   } catch (err) {
     console.error('Error fetching completed loans:', err);
@@ -387,15 +462,24 @@ export async function getCompletedLoans(limit = 20): Promise<LoanRecord[]> {
 }
 
 // 13. Get Available Assets for Loan (status = Sedia)
-export async function getAvailableAssets(): Promise<AssetRecord[]> {
+export async function getAvailableAssets(unitId?: number | null): Promise<AssetRecord[]> {
   try {
-    const [rows] = await pool.query<RowDataPacket[]>(
-      `SELECT a.*, u.unit_nama 
-       FROM tbl_aset a 
-       LEFT JOIN tbl_unit u ON a.unit_id_penempatan = u.unit_id 
-       WHERE a.aset_status = 'Sedia' 
-       ORDER BY a.aset_kod_kewpa ASC`
-    );
+    let sql = `
+      SELECT a.*, u.unit_nama 
+      FROM tbl_aset a 
+      LEFT JOIN tbl_unit u ON a.unit_id_penempatan = u.unit_id 
+      WHERE a.aset_status = 'Sedia'
+    `;
+    const params: number[] = [];
+
+    if (unitId) {
+      sql += ' AND a.unit_id_penempatan = ?';
+      params.push(unitId);
+    }
+
+    sql += ' ORDER BY a.aset_kod_kewpa ASC';
+
+    const [rows] = await pool.query<RowDataPacket[]>(sql, params);
     return rows as AssetRecord[];
   } catch (err) {
     console.error('Error fetching available assets:', err);
@@ -620,4 +704,412 @@ export async function getImportAiLogs(limit = 10): Promise<ImportAiLogRecord[]> 
   } catch {
     return [];
   }
+}
+
+// 23. Ensure ML Inspection Report Tables exist (tbl_laporan_pemeriksaan & tbl_rekod_pemeriksaan)
+export async function ensureMlReportTables(): Promise<void> {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS tbl_laporan_pemeriksaan (
+      laporan_id INT(11) NOT NULL AUTO_INCREMENT,
+      nama_fail VARCHAR(255) NOT NULL,
+      tahun_pemeriksaan INT(11) NOT NULL DEFAULT 2025,
+      jumlah_rekod INT(11) NOT NULL DEFAULT 0,
+      jumlah_selari INT(11) NOT NULL DEFAULT 0,
+      jumlah_tidak_selari INT(11) NOT NULL DEFAULT 0,
+      jumlah_berisiko_hilang INT(11) NOT NULL DEFAULT 0,
+      kadar_ketidakselarasan DECIMAL(5,1) NOT NULL DEFAULT 0.0,
+      purata_risiko_ml DECIMAL(5,1) NOT NULL DEFAULT 0.0,
+      ketepatan_model_cv DECIMAL(5,1) NOT NULL DEFAULT 0.0,
+      ringkasan_ml TEXT NOT NULL,
+      uploaded_by INT(11) DEFAULT NULL,
+      uploaded_by_nama VARCHAR(150) DEFAULT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (laporan_id),
+      KEY idx_laporan_tahun (tahun_pemeriksaan),
+      KEY idx_laporan_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+  `);
+
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS tbl_rekod_pemeriksaan (
+        rekod_id INT(11) NOT NULL AUTO_INCREMENT,
+        laporan_id INT(11) NOT NULL,
+        aset_kod_kewpa VARCHAR(100) NOT NULL,
+        aset_nama VARCHAR(255) NOT NULL,
+        aset_kategori VARCHAR(50) NOT NULL,
+        kelas_barang VARCHAR(80) NOT NULL,
+        tahap_kemudahalihan VARCHAR(20) NOT NULL,
+        unit_rekod_kod VARCHAR(20) NOT NULL,
+        unit_rekod_nama VARCHAR(150) NOT NULL,
+        lokasi_sebenar VARCHAR(255) NOT NULL,
+        zon_destinasi VARCHAR(80) NOT NULL,
+        status_lokasi VARCHAR(40) NOT NULL,
+        skor_risiko_ml INT(11) NOT NULL DEFAULT 0,
+        tahap_risiko VARCHAR(20) NOT NULL DEFAULT 'Rendah',
+        destinasi_ramalan_1 VARCHAR(200) DEFAULT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (rekod_id),
+        KEY idx_rekod_laporan (laporan_id),
+        KEY idx_rekod_kod (aset_kod_kewpa),
+        KEY idx_rekod_unit (unit_rekod_kod),
+        KEY idx_rekod_status (status_lokasi),
+        CONSTRAINT fk_rekod_laporan FOREIGN KEY (laporan_id) REFERENCES tbl_laporan_pemeriksaan (laporan_id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    `);
+  } catch {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS tbl_rekod_pemeriksaan (
+        rekod_id INT(11) NOT NULL AUTO_INCREMENT,
+        laporan_id INT(11) NOT NULL,
+        aset_kod_kewpa VARCHAR(100) NOT NULL,
+        aset_nama VARCHAR(255) NOT NULL,
+        aset_kategori VARCHAR(50) NOT NULL,
+        kelas_barang VARCHAR(80) NOT NULL,
+        tahap_kemudahalihan VARCHAR(20) NOT NULL,
+        unit_rekod_kod VARCHAR(20) NOT NULL,
+        unit_rekod_nama VARCHAR(150) NOT NULL,
+        lokasi_sebenar VARCHAR(255) NOT NULL,
+        zon_destinasi VARCHAR(80) NOT NULL,
+        status_lokasi VARCHAR(40) NOT NULL,
+        skor_risiko_ml INT(11) NOT NULL DEFAULT 0,
+        tahap_risiko VARCHAR(20) NOT NULL DEFAULT 'Rendah',
+        destinasi_ramalan_1 VARCHAR(200) DEFAULT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (rekod_id),
+        KEY idx_rekod_laporan (laporan_id),
+        KEY idx_rekod_kod (aset_kod_kewpa),
+        KEY idx_rekod_unit (unit_rekod_kod),
+        KEY idx_rekod_status (status_lokasi)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    `);
+  }
+}
+
+// 24. Get Saved Inspection Report Batches (Multi-Report History)
+export async function getInspectionReportBatches(limit = 15): Promise<LaporanPemeriksaanRecord[]> {
+  try {
+    await ensureMlReportTables();
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT * FROM tbl_laporan_pemeriksaan ORDER BY laporan_id DESC LIMIT ?`,
+      [limit]
+    );
+    return rows.map((r) => ({
+      ...(r as LaporanPemeriksaanRecord),
+      kadar_ketidakselarasan: Number(r.kadar_ketidakselarasan || 0),
+      purata_risiko_ml: Number(r.purata_risiko_ml || 0),
+      ketepatan_model_cv: Number(r.ketepatan_model_cv || 0),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+// 25. Get Multi-Report Repeat Frequency Map per Asset Code
+export async function getHistoricalFrequencyMap(): Promise<Map<string, HistoricalFrequencyRecord>> {
+  const map = new Map<string, HistoricalFrequencyRecord>();
+  try {
+    await ensureMlReportTables();
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT aset_kod_kewpa,
+              COUNT(*) AS jumlah_laporan,
+              SUM(CASE WHEN status_lokasi <> 'Selari' THEN 1 ELSE 0 END) AS kekerapan_tidak_selari,
+              SUM(CASE WHEN status_lokasi = 'Berisiko Hilang' THEN 1 ELSE 0 END) AS kekerapan_hilang,
+              SUBSTRING_INDEX(GROUP_CONCAT(lokasi_sebenar ORDER BY rekod_id DESC SEPARATOR '||'), '||', 1) AS lokasi_terkini
+       FROM tbl_rekod_pemeriksaan
+       GROUP BY aset_kod_kewpa`
+    );
+    for (const r of rows) {
+      map.set(String(r.aset_kod_kewpa), {
+        kodKewpa: String(r.aset_kod_kewpa),
+        jumlahLaporan: Number(r.jumlah_laporan || 0),
+        kekerapanTidakSelari: Number(r.kekerapan_tidak_selari || 0),
+        kekerapanHilang: Number(r.kekerapan_hilang || 0),
+        lokasiTerkini: r.lokasi_terkini ? String(r.lokasi_terkini) : undefined,
+      });
+    }
+  } catch {
+    // Graceful empty map when table has no rows yet
+  }
+  return map;
+}
+
+// 26. Get Saved Inspection Records as ML Training Samples (Continuous Enrichment)
+export async function getHistoricalTrainingSamples(limit = 1500): Promise<MLTrainingSample[]> {
+  try {
+    await ensureMlReportTables();
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT aset_kod_kewpa, aset_nama, aset_kategori, kelas_barang, tahap_kemudahalihan,
+              unit_rekod_kod, lokasi_sebenar, zon_destinasi, status_lokasi
+       FROM tbl_rekod_pemeriksaan
+       ORDER BY rekod_id DESC
+       LIMIT ?`,
+      [limit]
+    );
+    return rows.map((r) => {
+      const features = buildFeatureVector(
+        {
+          unitRekodKod: String(r.unit_rekod_kod),
+          kategoriKewpa: r.aset_kategori === 'Harta Modal' ? 'Harta Modal' : 'Aset Bernilai Rendah',
+          kelasBarang: (r.kelas_barang || 'Peralatan Operasi & Pejabat') as AssetMobilityClass,
+          tahapKemudahalihan: (r.tahap_kemudahalihan || 'Sederhana') as MobilityLevel,
+          namaAset: String(r.aset_nama || ''),
+        },
+        0
+      );
+      return {
+        kodKewpa: String(r.aset_kod_kewpa),
+        features,
+        label: r.status_lokasi === 'Selari' ? 0 : 1,
+        zonDestinasi: (r.zon_destinasi || 'Ruang Gunasama / Fasiliti') as DestinationZone,
+        lokasiSebenar: String(r.lokasi_sebenar || ''),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+// 27. Get Repeat Offender Assets Across Multiple Saved Reports (for Dashboard / Analytics)
+export async function getSavedRepeatOffenders(limit = 10): Promise<
+  {
+    aset_kod_kewpa: string;
+    aset_nama: string;
+    unit_rekod_kod: string;
+    kekerapan_tidak_selari: number;
+    jumlah_laporan: number;
+    lokasi_terkini: string;
+    purata_risiko: number;
+  }[]
+> {
+  try {
+    await ensureMlReportTables();
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT aset_kod_kewpa,
+              MAX(aset_nama) AS aset_nama,
+              MAX(unit_rekod_kod) AS unit_rekod_kod,
+              COUNT(*) AS jumlah_laporan,
+              SUM(CASE WHEN status_lokasi <> 'Selari' THEN 1 ELSE 0 END) AS kekerapan_tidak_selari,
+              ROUND(AVG(skor_risiko_ml), 0) AS purata_risiko,
+              SUBSTRING_INDEX(GROUP_CONCAT(lokasi_sebenar ORDER BY rekod_id DESC SEPARATOR '||'), '||', 1) AS lokasi_terkini
+       FROM tbl_rekod_pemeriksaan
+       GROUP BY aset_kod_kewpa
+       HAVING kekerapan_tidak_selari >= 1
+       ORDER BY kekerapan_tidak_selari DESC, purata_risiko DESC
+       LIMIT ?`,
+      [limit]
+    );
+    return rows.map((r) => ({
+      aset_kod_kewpa: String(r.aset_kod_kewpa),
+      aset_nama: String(r.aset_nama),
+      unit_rekod_kod: String(r.unit_rekod_kod),
+      kekerapan_tidak_selari: Number(r.kekerapan_tidak_selari || 0),
+      jumlah_laporan: Number(r.jumlah_laporan || 0),
+      lokasi_terkini: String(r.lokasi_terkini || '-'),
+      purata_risiko: Number(r.purata_risiko || 0),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+// 28. Get Saved Records of a Specific Report Batch (to inspect past report)
+export async function getReportBatchRecords(laporanId: number): Promise<RekodPemeriksaanRecord[]> {
+  try {
+    await ensureMlReportTables();
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT * FROM tbl_rekod_pemeriksaan WHERE laporan_id = ? ORDER BY skor_risiko_ml DESC, rekod_id ASC`,
+      [laporanId]
+    );
+    return rows as RekodPemeriksaanRecord[];
+  } catch {
+    return [];
+  }
+}
+
+export interface FrequentlyRelocatedAsset {
+  namaAset: string;
+  kategori: string;
+  kelasBarang: string;
+  unitDominanKod: string;
+  lokasiDominan: string;
+  zonDestinasi: string;
+  jumlahBeralih: number;
+  jumlahKeseluruhan: number;
+  kadarBeralih: number;
+  purataRisikoML: number;
+  tahapRisiko: 'Kritikal' | 'Tinggi' | 'Sederhana' | 'Rendah';
+}
+
+export interface FrequentlyRelocatedSummary {
+  sumber: 'Laporan Tersimpan' | 'Data Rasmi 2025';
+  jumlahLaporan: number;
+  jumlahAsetBeralih: number;
+  items: FrequentlyRelocatedAsset[];
+}
+
+// 29. Get Most Frequently Relocated Assets for Admin Dashboard
+export async function getFrequentlyRelocatedAssets(limit = 10): Promise<FrequentlyRelocatedSummary> {
+  try {
+    await ensureMlReportTables();
+    const [countRows] = await pool.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt, COUNT(DISTINCT laporan_id) AS laporan_cnt FROM tbl_rekod_pemeriksaan`
+    );
+    const savedCount = Number(countRows[0]?.cnt || 0);
+    const laporanCnt = Number(countRows[0]?.laporan_cnt || 0);
+
+    if (savedCount > 0) {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT aset_nama, aset_kategori, kelas_barang, unit_rekod_kod, lokasi_sebenar, zon_destinasi, status_lokasi, skor_risiko_ml
+         FROM tbl_rekod_pemeriksaan`
+      );
+
+      const summary = aggregateRelocatedGroups(
+        rows.map((r) => ({
+          nama: fixCommonMalayTypos(String(r.aset_nama || '')).cleaned,
+          kategori: String(r.aset_kategori || 'Aset Bernilai Rendah'),
+          kelasBarang: String(r.kelas_barang || 'Peralatan Operasi & Pejabat'),
+          unitKod: String(r.unit_rekod_kod || 'PSUK'),
+          lokasiSebenar: String(r.lokasi_sebenar || '-'),
+          zonDestinasi: String(r.zon_destinasi || '-'),
+          isRelocated: String(r.status_lokasi) !== 'Selari',
+          skorRisiko: Number(r.skor_risiko_ml || 50),
+        })),
+        limit
+      );
+
+      return {
+        sumber: 'Laporan Tersimpan',
+        jumlahLaporan: laporanCnt,
+        jumlahAsetBeralih: summary.totalRelocated,
+        items: summary.items,
+      };
+    }
+  } catch {
+    // Fall back cleanly to authentic 2025 SUK Johor baseline dataset
+  }
+
+  // Compute directly from real 2025 SUK Johor baseline + local Random Forest
+  const baseSamples = buildBaselineTrainingSamples();
+  const rf = new RandomForestClassifier({ numTrees: 35, maxDepth: 6, minSamplesLeaf: 2, maxFeatures: 4, seed: 2025 });
+  rf.fit(baseSamples);
+
+  const flatRows = BASELINE_SUK_2025.map((row) => {
+    const namaBersih = fixCommonMalayTypos(row.nama).cleaned;
+    const loc = classifyLocationAndDestination(row.rekod, row.sebenar);
+    const { kelasBarang, tahapKemudahalihan } = classifyAssetTypeAndMobility(namaBersih);
+    const feat = buildFeatureVector(
+      {
+        unitRekodKod: loc.unitRekod.kod,
+        kategoriKewpa: row.kategori,
+        kelasBarang,
+        tahapKemudahalihan,
+        namaAset: namaBersih,
+      },
+      0
+    );
+    const skor = Math.round(rf.predictProba(feat) * 100);
+    return {
+      nama: namaBersih,
+      kategori: row.kategori,
+      kelasBarang,
+      unitKod: loc.unitRekod.kod,
+      lokasiSebenar: loc.lokasiSebenarBersih,
+      zonDestinasi: loc.zonDestinasi,
+      isRelocated: loc.statusLokasi !== 'Selari',
+      skorRisiko: skor,
+    };
+  });
+
+  const summary = aggregateRelocatedGroups(flatRows, limit);
+  return {
+    sumber: 'Data Rasmi 2025',
+    jumlahLaporan: 1,
+    jumlahAsetBeralih: summary.totalRelocated,
+    items: summary.items,
+  };
+}
+
+function aggregateRelocatedGroups(
+  rows: {
+    nama: string;
+    kategori: string;
+    kelasBarang: string;
+    unitKod: string;
+    lokasiSebenar: string;
+    zonDestinasi: string;
+    isRelocated: boolean;
+    skorRisiko: number;
+  }[],
+  limit: number
+): { totalRelocated: number; items: FrequentlyRelocatedAsset[] } {
+  const totalRelocated = rows.filter((r) => r.isRelocated).length;
+
+  const groups = new Map<
+    string,
+    {
+      nama: string;
+      kategori: string;
+      kelasBarang: string;
+      total: number;
+      relocated: number;
+      sumRisiko: number;
+      unitCounts: Map<string, number>;
+      locCounts: Map<string, { loc: string; zon: string; count: number }>;
+    }
+  >();
+
+  for (const r of rows) {
+    const key = r.nama.toLowerCase();
+    const g = groups.get(key) || {
+      nama: r.nama,
+      kategori: r.kategori,
+      kelasBarang: r.kelasBarang,
+      total: 0,
+      relocated: 0,
+      sumRisiko: 0,
+      unitCounts: new Map<string, number>(),
+      locCounts: new Map<string, { loc: string; zon: string; count: number }>(),
+    };
+    g.total++;
+    g.sumRisiko += r.skorRisiko;
+    if (r.isRelocated) {
+      g.relocated++;
+      g.unitCounts.set(r.unitKod, (g.unitCounts.get(r.unitKod) || 0) + 1);
+      const locKey = r.lokasiSebenar.toLowerCase();
+      const curLoc = g.locCounts.get(locKey);
+      if (curLoc) curLoc.count++;
+      else g.locCounts.set(locKey, { loc: r.lokasiSebenar, zon: r.zonDestinasi, count: 1 });
+    }
+    groups.set(key, g);
+  }
+
+  const items: FrequentlyRelocatedAsset[] = Array.from(groups.values())
+    .filter((g) => g.relocated > 0)
+    .map((g) => {
+      const topUnit = Array.from(g.unitCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+      const topLocEntry = Array.from(g.locCounts.values()).sort((a, b) => b.count - a.count)[0];
+      const kadar = Math.round((g.relocated / g.total) * 100);
+      const avgRisiko = Math.round(g.sumRisiko / g.total);
+      const tahapRisiko: 'Kritikal' | 'Tinggi' | 'Sederhana' | 'Rendah' =
+        avgRisiko >= 85 ? 'Kritikal' : avgRisiko >= 70 ? 'Tinggi' : avgRisiko >= 40 ? 'Sederhana' : 'Rendah';
+
+      return {
+        namaAset: g.nama,
+        kategori: g.kategori,
+        kelasBarang: g.kelasBarang,
+        unitDominanKod: topUnit,
+        lokasiDominan: topLocEntry?.loc || '-',
+        zonDestinasi: topLocEntry?.zon || '-',
+        jumlahBeralih: g.relocated,
+        jumlahKeseluruhan: g.total,
+        kadarBeralih: kadar,
+        purataRisikoML: avgRisiko,
+        tahapRisiko,
+      };
+    })
+    .sort((a, b) => b.jumlahBeralih - a.jumlahBeralih || b.purataRisikoML - a.purataRisikoML)
+    .slice(0, limit);
+
+  return { totalRelocated, items };
 }

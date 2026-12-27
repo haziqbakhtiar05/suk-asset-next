@@ -1,36 +1,28 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sistem Pemantauan dan Penempatan Aset Jabatan Setiausaha Kerajaan Johor Berasaskan AI
 
-## Getting Started
+Aplikasi web berpusat bagi pemantauan, pendaftaran (KEW.PA-2 & KEW.PA-3), transaksi pinjaman, pelupusan bersijil (KEW.PA-19), serta analitik dan ramalan perubahan lokasi aset merentasi 13 unit rasmi Bahagian Khidmat Pengurusan, Pejabat Setiausaha Kerajaan (SUK) Johor.
 
-First, run the development server:
+## Ciri Utama
+- **Kawalan Akses Berasaskan Peranan (RBAC):** Pentadbir Sistem (Admin) dan 13 Pegawai PIC Unit dengan pengasingan data unit.
+- **Pengurusan Inventori KEW.PA:** Pendaftaran aset dengan pengelasan automatik kategori Harta Modal (KEW.PA-2) dan Aset Bernilai Rendah (KEW.PA-3) serta penjanaan No. Siri Pendaftaran rasmi (`SUKJ/SUKP1/H/...` dan `/R/...`).
+- **Pemantauan & Transaksi:** Carian berbilang kriteria, kemaskini status fizikal & sejarah kerosakan, pengurusan pinjaman/pemulangan antara unit, serta Sijil Pelupusan KEW.PA-19 sedia cetak.
+- **Analitik & Ramalan Penempatan Aset:** Pemprosesan fail laporan pemeriksaan Excel/CSV menggunakan SheetJS (`xlsx`), pembersihan variasi ejaan lokasi, penjejakan kekerapan multi-laporan, serta ramalan perubahan lokasi berasaskan Random Forest dan Peramal Destinasi Empirical Bayes.
 
+## Keperluan Persekitaran
+- Node.js 20.x atau lebih baharu
+- XAMPP (MySQL / MariaDB pada port `3306`)
+
+## Cara Menjalankan Sistem
+1. Import skema dan data pangkalan data `suk_asset_db` melalui phpMyAdmin (`database/suk_asset_db.sql`).
+2. Salin `.env.example` kepada `.env.local` (tetapan lalai XAMPP: `DB_HOST=localhost`, `DB_USER=root`, `DB_PASSWORD=`, `DB_NAME=suk_asset_db`).
+3. Pasang kebergantungan dan jalankan pelayan:
+   ```bash
+   npm install
+   npm run dev
+   ```
+4. Buka `http://localhost:3000` pada pelayar web.
+
+## Penilaian Model (5-Fold Stratified Cross-Validation)
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npx tsx scripts/evaluate-placement-ml.ts
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.

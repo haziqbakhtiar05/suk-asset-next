@@ -4,15 +4,13 @@ import Link from 'next/link';
 import AppLayout from '@/components/AppLayout';
 import { 
   getSystemStats, 
-  getOverdueLoans, 
+  getFrequentlyRelocatedAssets,
   getSmartAlerts, 
   getUnitDistribution, 
-  getAssets, 
-  formatRM, 
-  formatTarikh 
+  formatRM 
 } from '@/lib/data';
 import AdminCharts from './AdminCharts';
-import AssetDeleteModal from '@/components/AssetDeleteModal';
+import RelocatedAssetsChart from './RelocatedAssetsChart';
 import { 
   PlusCircle, 
   ArrowLeftRight, 
@@ -22,17 +20,15 @@ import {
   Clock, 
   AlertOctagon, 
   Wrench, 
-  Search, 
-  Edit3 
+  MapPinOff
 } from 'lucide-react';
 
 export default async function AdminDashboardPage() {
-  const [stats, overdueLoans, alerts, unitDist, assets] = await Promise.all([
+  const [stats, relocatedSummary, alerts, unitDist] = await Promise.all([
     getSystemStats(),
-    getOverdueLoans(),
+    getFrequentlyRelocatedAssets(10),
     getSmartAlerts(),
     getUnitDistribution(),
-    getAssets(),
   ]);
 
   const statusData = [
@@ -154,48 +150,20 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* 2. Overdue Loans & Smart Alerts Row */}
+      {/* 2. Frequently Relocated Assets & Smart Alerts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
-        {/* Overdue Loans Panel */}
+        {/* Frequently Relocated Assets Panel */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="bg-slate-900 text-white p-4 px-5 flex items-center justify-between">
+          <div className="bg-slate-900 text-white p-4 px-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-400" />
+              <MapPinOff className="w-4 h-4 text-amber-400" />
               <h3 className="text-xs font-bold text-white uppercase tracking-wider">
-                Status Pinjaman Melebihi Tarikh (Terlewat)
+                Aset Kerap Beralih Lokasi
               </h3>
             </div>
-            <span className="text-[11px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded-full">
-              {overdueLoans.length} Terlewat
-            </span>
           </div>
 
-          <div className="p-4 divide-y divide-slate-100 max-h-80 overflow-y-auto">
-            {overdueLoans.length === 0 ? (
-              <div className="p-6 text-center text-slate-400 text-xs">
-                Tiada sebarang pinjaman yang melebihi tarikh. Semua aset terkawal.
-              </div>
-            ) : (
-              overdueLoans.map((loan) => (
-                <div key={loan.pinjaman_id} className="py-3 first:pt-0 last:pb-0">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-bold text-[#002B7F]">
-                      {loan.aset_kod_kewpa} - {loan.aset_nama}
-                    </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${loan.tahap_badge}`}>
-                      {loan.tahap_label}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 mb-1.5">
-                    Peminjam: <strong>{loan.peminjam_nama}</strong> ({loan.unit_nama || 'Unit'}) | Jangka: <strong className="text-rose-600">{formatTarikh(loan.tarikh_pulang_dijangka)}</strong>
-                  </div>
-                  <div className="p-2 bg-rose-50/60 border border-rose-200/60 rounded-lg text-[11px] text-rose-800 leading-relaxed">
-                    {loan.explanation}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+          <RelocatedAssetsChart items={relocatedSummary.items} />
         </div>
 
         {/* Smart Alerts Panel */}
@@ -204,7 +172,7 @@ export default async function AdminDashboardPage() {
             <div className="flex items-center gap-2">
               <AlertOctagon className="w-4 h-4 text-rose-600" />
               <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Amaran Pintar &amp; Tindakan Segera
+                Notifikasi &amp; Tindakan Segera
               </h3>
             </div>
             <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
@@ -226,10 +194,10 @@ export default async function AdminDashboardPage() {
                     <div className="text-[11px] text-slate-500 leading-snug mt-0.5">{alt.message}</div>
                     <div className="mt-1">
                       <Link
-                        href={`/kemaskini-aset?id=${alt.aset_id}`}
+                        href={alt.type === 'overdue' ? '/admin/pinjaman-aset' : `/kemaskini-aset?id=${alt.aset_id}`}
                         className="inline-flex items-center gap-1 text-[10px] font-bold text-[#002B7F] hover:underline"
                       >
-                        <span>Tindakan Pegawai &rarr;</span>
+                        <span>{alt.type === 'overdue' ? 'Sahkan Pemulangan' : 'Tindakan Pegawai'} &rarr;</span>
                       </Link>
                     </div>
                   </div>
@@ -242,106 +210,6 @@ export default async function AdminDashboardPage() {
 
       {/* 3. Graphical Analytics (Recharts) */}
       <AdminCharts unitData={unitDist} statusData={statusData} />
-
-      {/* 4. Full Asset Directory Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-4 px-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Search className="w-4 h-4 text-[#002B7F]" />
-            <h3 className="text-sm font-bold text-slate-800">Senarai Penuh Direktori Aset SUK Johor</h3>
-            <span className="text-[11px] font-mono bg-blue-100 text-[#002B7F] font-bold px-2 py-0.5 rounded-full">
-              {assets.length} Aset
-            </span>
-          </div>
-
-          <Link
-            href="/carian-aset"
-            className="text-xs font-bold text-[#002B7F] hover:underline flex items-center gap-1"
-          >
-            <span>Buka Carian Terperinci &rarr;</span>
-          </Link>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold">
-              <tr>
-                <th className="py-3 px-4">Kod KEW.PA</th>
-                <th className="py-3 px-4">Nama Aset</th>
-                <th className="py-3 px-4">Kategori</th>
-                <th className="py-3 px-4">Jenama / Model</th>
-                <th className="py-3 px-4">Penempatan Unit</th>
-                <th className="py-3 px-4 text-right">Harga (RM)</th>
-                <th className="py-3 px-4 text-center">Status</th>
-                <th className="py-3 px-4 text-center">Tindakan</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {assets.map((asset) => (
-                <tr key={asset.aset_id} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3 px-4 font-mono font-bold text-[#002B7F]">
-                    {asset.aset_kod_kewpa}
-                  </td>
-                  <td className="py-3 px-4 font-semibold text-slate-800 max-w-[200px] truncate">
-                    {asset.aset_nama}
-                  </td>
-                  <td className="py-3 px-4">
-                    <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                      asset.aset_kategori === 'Harta Modal'
-                        ? 'bg-blue-100 text-blue-900 border border-blue-200'
-                        : 'bg-amber-100 text-amber-900 border border-amber-200'
-                    }`}>
-                      {asset.aset_kategori}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-600">
-                    {asset.aset_jenama || '-'}
-                    {asset.aset_model && <span className="text-slate-400 block text-[10px]">{asset.aset_model}</span>}
-                  </td>
-                  <td className="py-3 px-4 text-slate-700 font-medium">
-                    {asset.unit_nama || 'Belum Ditetapkan'}
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono font-semibold text-slate-800">
-                    {formatRM(Number(asset.aset_harga))}
-                  </td>
-                  <td className="py-3 px-4 text-center">
-                    <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      asset.aset_status === 'Sedia' ? 'bg-emerald-100 text-emerald-800' :
-                      asset.aset_status === 'Dipinjam' ? 'bg-amber-100 text-amber-800' :
-                      asset.aset_status === 'Rosak' ? 'bg-rose-100 text-rose-800' :
-                      'bg-slate-800 text-white'
-                    }`}>
-                      {asset.aset_status}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-center">
-                    <div className="inline-flex items-center gap-1">
-                      <Link
-                        href={`/kemaskini-aset?id=${asset.aset_id}`}
-                        className="p-1.5 text-blue-700 hover:bg-blue-50 rounded-md transition-colors"
-                        title="Kemaskini Status"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </Link>
-
-                      {/* Delete / Dispose Modal Trigger */}
-                      <AssetDeleteModal
-                        assetId={asset.aset_id}
-                        kodKewpa={asset.aset_kod_kewpa}
-                        namaAset={asset.aset_nama}
-                        status={asset.aset_status}
-                        kategori={asset.aset_kategori}
-                        harga={asset.aset_harga}
-                        unitNama={asset.unit_nama}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
     </AppLayout>
   );
 }

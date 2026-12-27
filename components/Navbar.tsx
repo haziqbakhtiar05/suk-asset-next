@@ -36,14 +36,16 @@ export default function Navbar({ user, alerts }: NavbarProps) {
 
       {/* Right Actions */}
       <div className="flex items-center gap-3">
-        {/* System Monitoring Badge */}
-        <div className="hidden sm:flex items-center gap-2 px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-full text-slate-600 text-xs">
-          <span className="pulse-dot" />
-          <Clock className="w-3 h-3 text-[#002B7F]" />
-          <span className="font-medium text-[11px]">Pemantau Pinjaman</span>
-        </div>
+        {/* Direct Link to Loan Monitor */}
+        <Link
+          href={user.role === 'admin' ? '/admin/pinjaman-aset' : '/pic/pinjaman-aset'}
+          className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 rounded-full text-slate-600 hover:text-[#002B7F] text-xs transition-colors"
+        >
+          <Clock className="w-3.5 h-3.5 text-[#002B7F]" />
+          <span className="font-semibold text-[11px]">Pemantau Pinjaman</span>
+        </Link>
 
-        {/* Smart Alerts Dropdown */}
+        {/* Notifications Dropdown */}
         <div className="relative">
           <button
             type="button"
@@ -52,11 +54,11 @@ export default function Navbar({ user, alerts }: NavbarProps) {
               setShowUserMenu(false);
             }}
             className="relative p-2 rounded-full hover:bg-slate-100 text-slate-600 transition-colors focus:outline-hidden"
-            title="Amaran Pintar"
+            title="Notifikasi Sistem"
           >
             <Bell className="w-5 h-5 text-slate-600" />
             {alertCount > 0 && (
-              <span className="absolute top-1 right-1 w-4 h-4 bg-rose-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center animate-pulse">
+              <span className="absolute top-1 right-1 w-4 h-4 bg-rose-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center">
                 {alertCount}
               </span>
             )}
@@ -81,7 +83,13 @@ export default function Navbar({ user, alerts }: NavbarProps) {
                   alerts.slice(0, 6).map((alt) => (
                     <Link
                       key={alt.id}
-                      href={alt.type === 'overdue' ? '/admin/pinjaman-aset' : `/kemaskini-aset?id=${alt.aset_id}`}
+                      href={
+                        alt.type === 'overdue'
+                          ? user.role === 'admin'
+                            ? '/admin/pinjaman-aset'
+                            : '/pic/pinjaman-aset'
+                          : `/kemaskini-aset?id=${alt.aset_id}`
+                      }
                       onClick={() => setShowAlerts(false)}
                       className="block p-3 hover:bg-slate-50 transition-colors"
                     >

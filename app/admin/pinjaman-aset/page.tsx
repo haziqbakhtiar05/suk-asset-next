@@ -7,11 +7,18 @@ import { getActiveLoans, getCompletedLoans, getAvailableAssets, getAllUnits } fr
 import AppLayout from '@/components/AppLayout';
 import PinjamanClient from './PinjamanClient';
 
-export default async function PinjamanAsetPage() {
+interface PinjamanAsetPageProps {
+  searchParams: Promise<{ aset_id?: string }>;
+}
+
+export default async function PinjamanAsetPage({ searchParams }: PinjamanAsetPageProps) {
   const session = await getSession();
   if (!session) {
     redirect('/login');
   }
+
+  const params = await searchParams;
+  const initialAssetId = params?.aset_id || '';
 
   // Fetch data in parallel
   const [activeLoans, completedLoans, availableAssets, units] = await Promise.all([
@@ -28,6 +35,7 @@ export default async function PinjamanAsetPage() {
         completedLoans={completedLoans}
         availableAssets={availableAssets}
         units={units}
+        initialAssetId={initialAssetId}
       />
     </AppLayout>
   );

@@ -26,7 +26,7 @@ export async function createAssetAction(prevState: { success?: boolean; message?
   const kategori = harga >= 2000.00 ? 'Harta Modal' : 'Aset Bernilai Rendah';
 
   if (!kod_kewpa || !nama || harga <= 0) {
-    return { error: 'Sila lengkapkan Kod KEW.PA, Nama Aset, dan Harga Perolehan yang sah.' };
+    return { error: 'Sila lengkapkan No. Siri Pendaftaran, Nama Aset, dan Harga Perolehan yang sah.' };
   }
 
   try {
@@ -37,7 +37,7 @@ export async function createAssetAction(prevState: { success?: boolean; message?
     );
 
     if (existing && existing.length > 0) {
-      return { error: `Kod KEW.PA '${kod_kewpa}' telah didaftarkan dalam sistem. Sila gunakan kod unik.` };
+      return { error: `No. Siri Pendaftaran '${kod_kewpa}' telah didaftarkan dalam sistem. Sila gunakan no. siri unik.` };
     }
 
     await pool.query<ResultSetHeader>(
@@ -81,12 +81,54 @@ export async function updateAssetStatusAction(prevState: { success?: boolean; me
   }
 
   try {
-    await pool.query(
-      `UPDATE tbl_aset 
-       SET aset_status = ?, unit_id_penempatan = ?, aset_nota = ?, updated_at = NOW() 
-       WHERE aset_id = ?`,
-      [status_baru, unit_id, nota, aset_id]
-    );
+    // Kawalan akses RBAC: PIC hanya boleh mengemaskini aset milik unit sendiri atau aset yang dipinjam oleh unitnya
+    if (session.role === 'pic') {
+      const [allowedRows] = await pool.query<RowDataPacket[]>(
+        `SELECT a.aset_id
+         FROM tbl_aset a
+         WHERE a.aset_id = ?
+           AND (
+             a.unit_id_penempatan = ?
+             OR EXISTS (
+               SELECT 1 FROM tbl_pinjaman p
+               WHERE p.aset_id = a.aset_id
+                 AND p.status = 'Aktif'
+                 AND p.unit_peminjam_id = ?
+             )
+           )
+         LIMIT 1`,
+        [aset_id, session.unitId || 0, session.unitId || 0]
+      );
+      if (!allowedRows || allowedRows.length === 0) {
+        return { error: 'Akses ditolak: Anda hanya dibenarkan mengemaskini aset di bawah unit anda sahaja.' };
+      }
+    }
+
+    if (session.role === 'admin' && unit_id > 0) {
+      await pool.query(
+        `UPDATE tbl_aset 
+         SET aset_status = ?, unit_id_penempatan = ?, aset_nota = ?, updated_at = NOW() 
+         WHERE aset_id = ?`,
+        [status_baru, unit_id, nota, aset_id]
+      );
+    } else {
+      await pool.query(
+        `UPDATE tbl_aset 
+         SET aset_status = ?, aset_nota = ?, updated_at = NOW() 
+         WHERE aset_id = ?`,
+        [status_baru, nota, aset_id]
+      );
+    }
+
+    // Jika status bertukar keluar daripada 'Dipinjam', tutup pinjaman aktif berkaitan supaya data segerak
+    if (status_baru !== 'Dipinjam') {
+      await pool.query(
+        `UPDATE tbl_pinjaman
+         SET status = 'Selesai', tarikh_pulang_sebenar = CURDATE()
+         WHERE aset_id = ? AND status = 'Aktif'`,
+        [aset_id]
+      );
+    }
 
     // Jika ditukar kepada 'Rosak', log ke tbl_history_kerosakan
     if (status_baru === 'Rosak') {
@@ -100,8 +142,10 @@ export async function updateAssetStatusAction(prevState: { success?: boolean; me
     }
 
     revalidatePath('/admin/dashboard');
+    revalidatePath('/admin/pinjaman-aset');
     revalidatePath('/pic/dashboard');
     revalidatePath('/carian-aset');
+    revalidatePath('/kemaskini-aset');
     revalidatePath(`/kemaskini-aset?id=${aset_id}`);
 
     return { 

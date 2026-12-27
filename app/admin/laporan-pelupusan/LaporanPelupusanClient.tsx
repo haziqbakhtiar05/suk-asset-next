@@ -166,7 +166,7 @@ export default function LaporanPelupusanClient({
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Cari No. Rujukan, Kod KEW.PA, Nama Aset..."
+                placeholder="Cari No. Rujukan, No. Siri Pendaftaran, Nama Aset..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleFilter(tahun, kaedah, searchQuery)}
