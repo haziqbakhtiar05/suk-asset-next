@@ -45,17 +45,17 @@ export default function KewpaOfficialFormEditor({
     if (initialAssetId) {
       const found = allAssets.find((a) => a.aset_id === initialAssetId);
       if (found) {
-        return found.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-4' : 'KEW.PA-3';
+        return found.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-3' : 'KEW.PA-2';
       }
     }
-    return 'KEW.PA-3';
+    return 'KEW.PA-2';
   });
 
   const [assetSearch, setAssetSearch] = useState('');
 
   const matchingAssets = allAssets.filter((a) => {
     const matchesCategory =
-      filterJenis === 'KEW.PA-3'
+      filterJenis === 'KEW.PA-2'
         ? a.aset_kategori === 'Harta Modal'
         : a.aset_kategori === 'Aset Bernilai Rendah';
     if (!matchesCategory) return false;
@@ -94,13 +94,13 @@ export default function KewpaOfficialFormEditor({
     if (!asset) return;
 
     const targetJenis: KewpaOfficialJenis =
-      asset.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-4' : 'KEW.PA-3';
+      asset.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-3' : 'KEW.PA-2';
 
     getSavedKewpaFormAction(asset.aset_id)
       .then((res) => {
         if (!active) return;
         if (res.form) {
-          setForm(res.form);
+          setForm({ ...res.form, borangJenis: targetJenis });
           setIsSavedRecord(true);
         } else {
           setForm(buildDefaultKewpaForm(asset, targetJenis, currentUserNama));
@@ -125,7 +125,7 @@ export default function KewpaOfficialFormEditor({
     setAssetSearch('');
     setFeedback(null);
     const firstMatch = allAssets.find((a) =>
-      nextJenis === 'KEW.PA-3'
+      nextJenis === 'KEW.PA-2'
         ? a.aset_kategori === 'Harta Modal'
         : a.aset_kategori === 'Aset Bernilai Rendah'
     );
@@ -188,7 +188,7 @@ export default function KewpaOfficialFormEditor({
   const handleResetDefaults = () => {
     if (!selectedAsset) return;
     const targetJenis: KewpaOfficialJenis =
-      selectedAsset.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-4' : 'KEW.PA-3';
+      selectedAsset.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-3' : 'KEW.PA-2';
     setForm(buildDefaultKewpaForm(selectedAsset, targetJenis, currentUserNama));
     setFeedback({
       success: true,
@@ -196,7 +196,7 @@ export default function KewpaOfficialFormEditor({
     });
   };
 
-  const isHartaModal = form.borangJenis === 'KEW.PA-3';
+  const isHartaModal = form.borangJenis === 'KEW.PA-2';
   const cellInputClass =
     'w-full bg-transparent hover:bg-blue-50/70 focus:bg-blue-50 px-1.5 py-0.5 text-[11px] text-slate-900 focus:outline-hidden rounded transition-colors';
 
@@ -208,25 +208,25 @@ export default function KewpaOfficialFormEditor({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => handleSwitchJenis('KEW.PA-2')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                filterJenis === 'KEW.PA-2'
+                  ? 'bg-[#002B7F] text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              KEW.PA-2 — Daftar Harta Modal ({allAssets.filter((a) => a.aset_kategori === 'Harta Modal').length})
+            </button>
+            <button
+              type="button"
               onClick={() => handleSwitchJenis('KEW.PA-3')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 filterJenis === 'KEW.PA-3'
                   ? 'bg-[#002B7F] text-white shadow-sm'
                   : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              KEW.PA-3 — Daftar Harta Modal ({allAssets.filter((a) => a.aset_kategori === 'Harta Modal').length})
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchJenis('KEW.PA-4')}
-              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                filterJenis === 'KEW.PA-4'
-                  ? 'bg-[#002B7F] text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              KEW.PA-4 — Daftar Aset Bernilai Rendah (
+              KEW.PA-3 — Daftar Aset Bernilai Rendah (
               {allAssets.filter((a) => a.aset_kategori === 'Aset Bernilai Rendah').length})
             </button>
           </div>

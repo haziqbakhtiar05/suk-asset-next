@@ -71,7 +71,7 @@ export default function LaporanKewpaClient({
     jenis === 'KEW.PA-2' ? 'SENARAI DAFTAR HARTA MODAL' : 'SENARAI DAFTAR ASET ALIH BERNILAI RENDAH'
   );
   const [summaryKodBadge, setSummaryKodBadge] = useState(
-    jenis === 'KEW.PA-2' ? 'KEW.PA-3 (RINGKASAN)' : 'KEW.PA-4 (RINGKASAN)'
+    jenis === 'KEW.PA-2' ? 'KEW.PA-2 (RINGKASAN)' : 'KEW.PA-3 (RINGKASAN)'
   );
   const [summarySubtitleNote, setSummarySubtitleNote] = useState('');
   const [prepNama, setPrepNama] = useState(currentUserNama || 'Pegawai Aset');
@@ -94,7 +94,7 @@ export default function LaporanKewpaClient({
       setSummaryTitle(
         newJenis === 'KEW.PA-2' ? 'SENARAI DAFTAR HARTA MODAL' : 'SENARAI DAFTAR ASET ALIH BERNILAI RENDAH'
       );
-      setSummaryKodBadge(newJenis === 'KEW.PA-2' ? 'KEW.PA-3 (RINGKASAN)' : 'KEW.PA-4 (RINGKASAN)');
+      setSummaryKodBadge(newJenis === 'KEW.PA-2' ? 'KEW.PA-2 (RINGKASAN)' : 'KEW.PA-3 (RINGKASAN)');
     }
     router.push(
       `/admin/laporan-kewpa?tab=senarai&jenis=${encodeURIComponent(newJenis)}&tahun=${newTahun}&unit_id=${newUnit}`
@@ -116,10 +116,9 @@ export default function LaporanKewpaClient({
   const handleSaveArchive = () => {
     setFeedback(null);
     startTransition(async () => {
-      const archiveJenis = selectedJenis === 'KEW.PA-2' ? 'KEW.PA-3' : 'KEW.PA-4';
       const res = await saveKewpaReportAction({
         tahun: selectedTahun,
-        jenis: archiveJenis,
+        jenis: selectedJenis,
         unit_id: selectedUnitId,
         jumlah_aset: totalAset,
         jumlah_nilai: totalNilai,
@@ -192,7 +191,7 @@ export default function LaporanKewpaClient({
           }`}
         >
           <FileEdit className="w-4 h-4 shrink-0" />
-          <span>Borang Rasmi KEW.PA-3 &amp; KEW.PA-4</span>
+          <span>Borang Rasmi KEW.PA-2 &amp; KEW.PA-3</span>
         </button>
 
         <button
@@ -297,8 +296,8 @@ export default function LaporanKewpaClient({
                   }
                   className="w-full py-2 px-3 border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"
                 >
-                  <option value="KEW.PA-2">KEW.PA-3: Daftar Harta Modal</option>
-                  <option value="KEW.PA-3">KEW.PA-4: Daftar Aset Bernilai Rendah</option>
+                  <option value="KEW.PA-2">KEW.PA-2: Daftar Harta Modal</option>
+                  <option value="KEW.PA-3">KEW.PA-3: Daftar Aset Bernilai Rendah</option>
                 </select>
               </div>
 
@@ -353,7 +352,7 @@ export default function LaporanKewpaClient({
             <div className="flex items-center gap-2 text-[11px] text-slate-600 bg-blue-50/70 border border-blue-200/80 rounded-xl px-3.5 py-2">
               <FileEdit className="w-4 h-4 text-blue-700 shrink-0" />
               <span>
-                Tajuk laporan, catatan rujukan, serta nama &amp; jawatan penandatangan di bawah boleh diklik dan <strong>diedit terus sebelum mencetak</strong>. Klik <strong>Buka Borang</strong> pada mana-mana aset untuk membuka kad rasmi KEW.PA-3 / KEW.PA-4 penuh aset tersebut.
+                Tajuk laporan, catatan rujukan, serta nama &amp; jawatan penandatangan di bawah boleh diklik dan <strong>diedit terus sebelum mencetak</strong>. Klik <strong>Buka Borang</strong> pada mana-mana aset untuk membuka kad rasmi KEW.PA-2 / KEW.PA-3 penuh aset tersebut.
               </span>
             </div>
           </div>

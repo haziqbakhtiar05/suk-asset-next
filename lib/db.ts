@@ -71,7 +71,7 @@ export async function ensureKewpaFormTable(): Promise<boolean> {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS tbl_borang_kewpa (
         aset_id INT NOT NULL,
-        borang_jenis VARCHAR(20) NOT NULL DEFAULT 'KEW.PA-3',
+        borang_jenis VARCHAR(20) NOT NULL DEFAULT 'KEW.PA-2',
         form_json LONGTEXT NOT NULL,
         updated_by INT DEFAULT NULL,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

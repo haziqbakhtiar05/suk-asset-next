@@ -1,6 +1,6 @@
 import type { AssetRecord } from './db';
 
-export type KewpaOfficialJenis = 'KEW.PA-3' | 'KEW.PA-4';
+export type KewpaOfficialJenis = 'KEW.PA-2' | 'KEW.PA-3';
 
 export interface KewpaPenempatanCol {
   lokasi: string;
@@ -125,7 +125,7 @@ export function buildDefaultKewpaForm(
 ): KewpaOfficialFormData {
   const borangJenis: KewpaOfficialJenis =
     forcedJenis ||
-    (asset?.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-4' : 'KEW.PA-3');
+    (asset?.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-3' : 'KEW.PA-2');
 
   const today = formatDateInput(new Date().toISOString());
   const tarikhBeli = formatDateInput(asset?.aset_tarikh_beli);
@@ -175,7 +175,7 @@ export function buildDefaultKewpaForm(
     bahagianCawangan: unitLabel,
     kodNasional: '',
     keteranganAset: asset?.aset_nama || '',
-    kategori: asset?.aset_kategori || (borangJenis === 'KEW.PA-3' ? 'Harta Modal' : 'Aset Bernilai Rendah'),
+    kategori: asset?.aset_kategori || (borangJenis === 'KEW.PA-2' ? 'Harta Modal' : 'Aset Bernilai Rendah'),
     subKategori: '',
     jenisJenamaModel: jenamaModel || asset?.aset_nama || '',
     buatan: 'Tempatan / Import',
