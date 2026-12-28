@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { getSession } from '@/lib/auth';
-import pool, { ensureLoanDestinationColumn } from '@/lib/db';
+import pool, { ensureDamageStatusColumn, ensureLoanDestinationColumn } from '@/lib/db';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 
 export async function createLoanAction(prevState: { success?: boolean; message?: string; error?: string } | null, formData: FormData) {
@@ -127,6 +127,8 @@ export async function returnLoanAction(prevState: { success?: boolean; message?:
       }
     }
 
+    const hasStatusCol = status_pulang === 'Rosak' ? await ensureDamageStatusColumn() : false;
+
     const conn = await pool.getConnection();
     try {
       await conn.beginTransaction();
@@ -142,12 +144,22 @@ export async function returnLoanAction(prevState: { success?: boolean; message?:
       await conn.query('UPDATE tbl_aset SET aset_status = ? WHERE aset_id = ?', [status_pulang, aset_id]);
 
       if (status_pulang === 'Rosak') {
-        await conn.query(
-          `INSERT INTO tbl_history_kerosakan 
-           (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, status_pembaikan, reported_by) 
-           VALUES (?, CURDATE(), ?, 200.00, 7, 'Dalam Pembaikan', ?)`,
-          [aset_id, `Kerosakan dikesan semasa pemulangan pinjaman: ${catatan}`, session.userId]
-        );
+        const sebabRosak = `Kerosakan dikesan semasa pemulangan pinjaman: ${catatan || '-'}`.slice(0, 100);
+        if (hasStatusCol) {
+          await conn.query(
+            `INSERT INTO tbl_history_kerosakan 
+             (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, status_pembaikan, reported_by) 
+             VALUES (?, CURDATE(), ?, 200.00, 7, 'Dalam Pembaikan', ?)`,
+            [aset_id, sebabRosak, session.userId]
+          );
+        } else {
+          await conn.query(
+            `INSERT INTO tbl_history_kerosakan 
+             (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, reported_by) 
+             VALUES (?, CURDATE(), ?, 200.00, 7, ?)`,
+            [aset_id, sebabRosak, session.userId]
+          );
+        }
       }
 
       await conn.commit();

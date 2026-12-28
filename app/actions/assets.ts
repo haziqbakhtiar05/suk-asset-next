@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { getSession } from '@/lib/auth';
-import pool from '@/lib/db';
+import pool, { ensureDamageStatusColumn } from '@/lib/db';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 
 export async function createAssetAction(prevState: { success?: boolean; message?: string; error?: string } | null, formData: FormData) {
@@ -132,18 +132,29 @@ export async function updateAssetStatusAction(prevState: { success?: boolean; me
 
     // Jika ditukar kepada 'Rosak', log ke tbl_history_kerosakan
     if (status_baru === 'Rosak') {
-      const perincian = jenis_kerosakan || 'Kerosakan dilaporkan melalui modul kemaskini aset.';
-      await pool.query(
-        `INSERT INTO tbl_history_kerosakan 
-         (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, status_pembaikan, reported_by) 
-         VALUES (?, ?, ?, ?, ?, 'Dalam Pembaikan', ?)`,
-        [aset_id, tarikh_kerosakan, perincian, kos_baiki, tempoh_baiki, session.userId]
-      );
+      const perincian = (jenis_kerosakan || 'Kerosakan dilaporkan melalui modul kemaskini aset.').slice(0, 100);
+      const hasStatusCol = await ensureDamageStatusColumn();
+      if (hasStatusCol) {
+        await pool.query(
+          `INSERT INTO tbl_history_kerosakan 
+           (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, status_pembaikan, reported_by) 
+           VALUES (?, ?, ?, ?, ?, 'Dalam Pembaikan', ?)`,
+          [aset_id, tarikh_kerosakan, perincian, kos_baiki, tempoh_baiki, session.userId]
+        );
+      } else {
+        await pool.query(
+          `INSERT INTO tbl_history_kerosakan 
+           (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, reported_by) 
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [aset_id, tarikh_kerosakan, perincian, kos_baiki, tempoh_baiki, session.userId]
+        );
+      }
     }
 
     revalidatePath('/admin/dashboard');
     revalidatePath('/admin/pinjaman-aset');
     revalidatePath('/pic/dashboard');
+    revalidatePath('/pic/pinjaman-aset');
     revalidatePath('/carian-aset');
     revalidatePath('/kemaskini-aset');
     revalidatePath(`/kemaskini-aset?id=${aset_id}`);

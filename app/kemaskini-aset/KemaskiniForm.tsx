@@ -509,7 +509,7 @@ export default function KemaskiniForm({
                           </td>
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
-                              {d.status_pembaikan}
+                              {d.status_pembaikan || 'Dalam Pembaikan'}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">

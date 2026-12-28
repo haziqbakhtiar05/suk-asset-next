@@ -86,6 +86,36 @@ export async function ensureKewpaFormTable(): Promise<boolean> {
   }
 }
 
+let damageStatusColumnChecked = false;
+let damageStatusColumnAvailable = false;
+
+export async function ensureDamageStatusColumn(): Promise<boolean> {
+  if (damageStatusColumnChecked) return damageStatusColumnAvailable;
+  try {
+    const [cols] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'tbl_history_kerosakan'
+         AND COLUMN_NAME = 'status_pembaikan'`
+    );
+    if (!cols || cols.length === 0) {
+      await pool.query(
+        `ALTER TABLE tbl_history_kerosakan
+         ADD COLUMN status_pembaikan VARCHAR(50) NOT NULL DEFAULT 'Dalam Pembaikan' AFTER tempoh_baikipulih`
+      );
+    }
+    damageStatusColumnAvailable = true;
+    damageStatusColumnChecked = true;
+    return true;
+  } catch (err) {
+    console.error('ensureDamageStatusColumn warning:', err);
+    damageStatusColumnChecked = true;
+    damageStatusColumnAvailable = false;
+    return false;
+  }
+}
+
 // Type definitions matching tbl_pengguna, tbl_unit, tbl_aset, tbl_pinjaman
 export interface UserRecord {
   user_id: number;
