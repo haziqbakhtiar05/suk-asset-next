@@ -339,19 +339,16 @@ export default function KewpaInspectionEditor({
               <th colSpan={2} className="border border-slate-900 py-1.5 px-2">
                 Lokasi
               </th>
-              <th rowSpan={2} className="border border-slate-900 py-2 px-2 w-28">
-                Status Penemuan
-              </th>
             </tr>
             <tr className="bg-slate-50 text-slate-800 font-bold text-center text-[11px]">
               <th className="border border-slate-900 py-1 px-2 w-56">Mengikut Rekod</th>
-              <th className="border border-slate-900 py-1 px-2 w-64">Sebenar (Boleh Edit)</th>
+              <th className="border border-slate-900 py-1 px-2 w-64">Sebenar</th>
             </tr>
           </thead>
           <tbody>
             {sectionRows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="border border-slate-300 py-6 text-center text-slate-400 italic">
+                <td colSpan={5} className="border border-slate-300 py-6 text-center text-slate-400 italic">
                   Tiada aset sepadan dengan tapisan semasa.
                 </td>
               </tr>
@@ -401,19 +398,6 @@ export default function KewpaInspectionEditor({
                           </button>
                         )}
                       </div>
-                    </td>
-                    <td className="border border-slate-300 py-1.5 px-2 text-center whitespace-nowrap">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          status === 'Selari'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : status === 'Tidak Ditemui'
-                            ? 'bg-rose-100 text-rose-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {status}
-                      </span>
                     </td>
                   </tr>
                 );
