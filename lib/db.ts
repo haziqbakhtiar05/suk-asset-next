@@ -34,6 +34,35 @@ if (process.env.NODE_ENV !== 'production') {
 
 export default pool;
 
+let loanDestColumnChecked = false;
+let loanDestColumnAvailable = false;
+
+export async function ensureLoanDestinationColumn(): Promise<boolean> {
+  if (loanDestColumnChecked) return loanDestColumnAvailable;
+  try {
+    const [cols] = await pool.query<mysql.RowDataPacket[]>(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'tbl_pinjaman'
+         AND COLUMN_NAME = 'lokasi_destinasi'`
+    );
+    if (!cols || cols.length === 0) {
+      await pool.query(
+        'ALTER TABLE tbl_pinjaman ADD COLUMN lokasi_destinasi VARCHAR(200) DEFAULT NULL AFTER unit_peminjam_id'
+      );
+    }
+    loanDestColumnAvailable = true;
+    loanDestColumnChecked = true;
+    return true;
+  } catch (err) {
+    console.error('ensureLoanDestinationColumn warning:', err);
+    loanDestColumnChecked = true;
+    loanDestColumnAvailable = false;
+    return false;
+  }
+}
+
 // Type definitions matching tbl_pengguna, tbl_unit, tbl_aset, tbl_pinjaman
 export interface UserRecord {
   user_id: number;
@@ -86,6 +115,7 @@ export interface LoanRecord {
   aset_id: number;
   peminjam_nama: string;
   unit_peminjam_id: number;
+  lokasi_destinasi?: string | null;
   tarikh_pinjam: string;
   tarikh_pulang_dijangka: string;
   tarikh_pulang_sebenar?: string | null;

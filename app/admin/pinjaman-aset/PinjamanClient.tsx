@@ -20,7 +20,8 @@ import {
   X,
   Search,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  MapPin
 } from 'lucide-react';
 
 interface PinjamanClientProps {
@@ -53,9 +54,40 @@ export default function PinjamanClient({
   const [selectedAssetId, setSelectedAssetId] = useState<string>(initialAssetId);
   const [borrowerName, setBorrowerName] = useState('');
   const [borrowerUnitId, setBorrowerUnitId] = useState<string>('');
+  const [destinationInput, setDestinationInput] = useState<string>('');
+  const [showDestMenu, setShowDestMenu] = useState<boolean>(false);
   const [loanDate, setLoanDate] = useState(new Date().toISOString().split('T')[0]);
   const [expectedReturnDate, setExpectedReturnDate] = useState('');
   const [loanNotes, setLoanNotes] = useState('');
+
+  const filteredUnits = units.filter((u) => {
+    const q = destinationInput.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.unit_kod.toLowerCase().includes(q) ||
+      u.unit_nama.toLowerCase().includes(q) ||
+      `${u.unit_kod} - ${u.unit_nama}`.toLowerCase().includes(q)
+    );
+  });
+
+  const handleDestinationChange = (val: string) => {
+    setDestinationInput(val);
+    setShowDestMenu(true);
+    const trimmed = val.trim().toLowerCase();
+    const exactUnit = units.find(
+      (u) =>
+        `${u.unit_kod} - ${u.unit_nama}`.toLowerCase() === trimmed ||
+        u.unit_nama.toLowerCase() === trimmed ||
+        u.unit_kod.toLowerCase() === trimmed
+    );
+    setBorrowerUnitId(exactUnit ? String(exactUnit.unit_id) : '');
+  };
+
+  const handleSelectUnit = (u: UnitRecord) => {
+    setDestinationInput(`${u.unit_kod} - ${u.unit_nama}`);
+    setBorrowerUnitId(String(u.unit_id));
+    setShowDestMenu(false);
+  };
 
   // Search & Filter
   const [activeTab, setActiveTab] = useState<'aktif' | 'arkib'>('aktif');
@@ -86,6 +118,8 @@ export default function PinjamanClient({
         setSelectedAssetId('');
         setBorrowerName('');
         setBorrowerUnitId('');
+        setDestinationInput('');
+        setShowDestMenu(false);
         setExpectedReturnDate('');
         setLoanNotes('');
         router.refresh();
@@ -246,28 +280,100 @@ export default function PinjamanClient({
               </div>
             </div>
 
-            {/* Borrower Unit */}
-            <div>
+            {/* Borrower Unit or Custom Destination */}
+            <div className="relative">
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                Unit / Bahagian Peminjam <span className="text-rose-500">*</span>
+                Unit Peminjam / Lokasi Aset Dibawa <span className="text-rose-500">*</span>
               </label>
+              <input type="hidden" name="unit_peminjam_id" value={borrowerUnitId} />
+              <input
+                type="hidden"
+                name="lokasi_destinasi"
+                value={borrowerUnitId ? '' : destinationInput.trim()}
+              />
               <div className="relative">
-                <Building2 className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <select
-                  name="unit_peminjam_id"
-                  value={borrowerUnitId}
-                  onChange={(e) => setBorrowerUnitId(e.target.value)}
+                {borrowerUnitId ? (
+                  <Building2 className="w-4 h-4 text-blue-600 absolute left-3 top-1/2 -translate-y-1/2" />
+                ) : (
+                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                )}
+                <input
+                  type="text"
+                  value={destinationInput}
+                  onFocus={() => setShowDestMenu(true)}
+                  onBlur={() => setTimeout(() => setShowDestMenu(false), 160)}
+                  onChange={(e) => handleDestinationChange(e.target.value)}
+                  placeholder="Pilih unit SUK Johor atau taip lokasi (cth: Dewan Jubli Intan)"
                   required
-                  className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"
+                  autoComplete="off"
+                  className="w-full pl-9 pr-9 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setShowDestMenu((prev) => !prev);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                  aria-label="Papar senarai unit"
                 >
-                  <option value="">-- Pilih Unit Peminjam --</option>
-                  {units.map((u) => (
-                    <option key={u.unit_id} value={u.unit_id}>
-                      {u.unit_kod} - {u.unit_nama}
-                    </option>
-                  ))}
-                </select>
+                  <ChevronDown className={`w-4 h-4 transition-transform ${showDestMenu ? 'rotate-180' : ''}`} />
+                </button>
               </div>
+
+              {showDestMenu && (
+                <div className="absolute z-30 mt-1.5 w-full max-h-56 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg divide-y divide-slate-100">
+                  {destinationInput.trim() && !borrowerUnitId && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setShowDestMenu(false);
+                      }}
+                      className="w-full text-left px-3.5 py-2.5 text-xs bg-blue-50/70 hover:bg-blue-50 text-blue-800 flex items-center gap-2 font-semibold"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span>Guna lokasi destinasi: &ldquo;{destinationInput.trim()}&rdquo;</span>
+                    </button>
+                  )}
+                  {filteredUnits.map((u) => (
+                    <button
+                      key={u.unit_id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectUnit(u);
+                      }}
+                      className={`w-full text-left px-3.5 py-2 text-xs hover:bg-slate-50 flex items-center justify-between gap-2 ${
+                        borrowerUnitId === String(u.unit_id) ? 'bg-blue-50 text-blue-800 font-bold' : 'text-slate-700'
+                      }`}
+                    >
+                      <span>
+                        <span className="font-mono font-bold text-[#002B7F] mr-1.5">{u.unit_kod}</span>
+                        {u.unit_nama}
+                      </span>
+                    </button>
+                  ))}
+                  {filteredUnits.length === 0 && (
+                    <div className="px-3.5 py-2 text-[11px] text-slate-500">
+                      Tiada unit sepadan &mdash; lokasi yang ditaip akan direkodkan terus sebagai destinasi aset.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <p className="text-[11px] text-slate-500 mt-1">
+                {borrowerUnitId ? (
+                  <span className="text-blue-700 font-medium">Unit rasmi SUK Johor dipilih.</span>
+                ) : destinationInput.trim() ? (
+                  <span className="text-emerald-700 font-medium">
+                    Direkod sebagai destinasi khas: {destinationInput.trim()}
+                  </span>
+                ) : (
+                  'Klik untuk pilih daripada 13 unit SUK Johor atau taip terus ke mana aset dibawa.'
+                )}
+              </p>
             </div>
 
             {/* Loan Date */}
@@ -452,7 +558,7 @@ export default function PinjamanClient({
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider">
                   <tr>
                     <th className="py-3 px-4">Aset Kerajaan</th>
-                    <th className="py-3 px-4">Peminjam & Unit</th>
+                    <th className="py-3 px-4">Peminjam & Lokasi</th>
                     <th className="py-3 px-4">Tarikh Pinjam</th>
                     <th className="py-3 px-4">Jangka Pulang</th>
                     <th className="py-3 px-4">Status & Tempoh</th>

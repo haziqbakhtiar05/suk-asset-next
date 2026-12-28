@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { getSession } from '@/lib/auth';
-import pool from '@/lib/db';
+import pool, { ensureLoanDestinationColumn } from '@/lib/db';
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 
 export async function createLoanAction(prevState: { success?: boolean; message?: string; error?: string } | null, formData: FormData) {
@@ -14,12 +14,13 @@ export async function createLoanAction(prevState: { success?: boolean; message?:
   const aset_id = parseInt((formData.get('aset_id') as string) || '0', 10);
   const peminjam_nama = (formData.get('peminjam_nama') as string || '').trim();
   const unit_peminjam_id = parseInt((formData.get('unit_peminjam_id') as string) || '0', 10);
+  const lokasi_destinasi = (formData.get('lokasi_destinasi') as string || '').trim();
   const tarikh_pinjam = (formData.get('tarikh_pinjam') as string || '').trim() || new Date().toISOString().split('T')[0];
   const tarikh_pulang_dijangka = (formData.get('tarikh_pulang_dijangka') as string || '').trim();
   const nota_pinjaman = (formData.get('nota_pinjaman') as string || '').trim();
 
-  if (aset_id <= 0 || !peminjam_nama || unit_peminjam_id <= 0 || !tarikh_pulang_dijangka) {
-    return { error: 'Sila lengkapkan semua medan wajib pendaftaran pinjaman.' };
+  if (aset_id <= 0 || !peminjam_nama || (unit_peminjam_id <= 0 && !lokasi_destinasi) || !tarikh_pulang_dijangka) {
+    return { error: 'Sila lengkapkan semua medan wajib termasuk unit peminjam atau lokasi destinasi aset.' };
   }
 
   try {
@@ -40,12 +41,28 @@ export async function createLoanAction(prevState: { success?: boolean; message?:
       return { error: `Aset ${asset.aset_kod_kewpa} berstatus '${asset.aset_status}' dan tidak boleh dipinjam pada masa ini.` };
     }
 
-    await pool.query<ResultSetHeader>(
-      `INSERT INTO tbl_pinjaman 
-       (aset_id, peminjam_nama, unit_peminjam_id, tarikh_pinjam, tarikh_pulang_dijangka, status, nota_pinjaman) 
-       VALUES (?, ?, ?, ?, ?, 'Aktif', ?)`,
-      [aset_id, peminjam_nama, unit_peminjam_id, tarikh_pinjam, tarikh_pulang_dijangka, nota_pinjaman]
-    );
+    const effectiveUnitId = unit_peminjam_id > 0 ? unit_peminjam_id : (Number(asset.unit_id_penempatan) || 1);
+    const customDestination = unit_peminjam_id > 0 ? null : lokasi_destinasi;
+    const hasDestColumn = await ensureLoanDestinationColumn();
+
+    if (hasDestColumn) {
+      await pool.query<ResultSetHeader>(
+        `INSERT INTO tbl_pinjaman 
+         (aset_id, peminjam_nama, unit_peminjam_id, lokasi_destinasi, tarikh_pinjam, tarikh_pulang_dijangka, status, nota_pinjaman) 
+         VALUES (?, ?, ?, ?, ?, ?, 'Aktif', ?)`,
+        [aset_id, peminjam_nama, effectiveUnitId, customDestination, tarikh_pinjam, tarikh_pulang_dijangka, nota_pinjaman]
+      );
+    } else {
+      const mergedNote = customDestination
+        ? `[Destinasi: ${customDestination}]${nota_pinjaman ? ' ' + nota_pinjaman : ''}`
+        : nota_pinjaman;
+      await pool.query<ResultSetHeader>(
+        `INSERT INTO tbl_pinjaman 
+         (aset_id, peminjam_nama, unit_peminjam_id, tarikh_pinjam, tarikh_pulang_dijangka, status, nota_pinjaman) 
+         VALUES (?, ?, ?, ?, ?, 'Aktif', ?)`,
+        [aset_id, peminjam_nama, effectiveUnitId, tarikh_pinjam, tarikh_pulang_dijangka, mergedNote]
+      );
+    }
 
     await pool.query('UPDATE tbl_aset SET aset_status = "Dipinjam" WHERE aset_id = ?', [aset_id]);
 
@@ -58,7 +75,9 @@ export async function createLoanAction(prevState: { success?: boolean; message?:
 
     return { 
       success: true, 
-      message: `Pinjaman aset ${asset.aset_kod_kewpa} kepada ${peminjam_nama} berjaya direkodkan.` 
+      message: customDestination
+        ? `Pinjaman aset ${asset.aset_kod_kewpa} kepada ${peminjam_nama} (Lokasi: ${customDestination}) berjaya direkodkan.`
+        : `Pinjaman aset ${asset.aset_kod_kewpa} kepada ${peminjam_nama} berjaya direkodkan.` 
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Ralat pangkalan data';

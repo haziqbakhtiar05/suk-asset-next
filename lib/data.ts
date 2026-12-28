@@ -1,6 +1,7 @@
 import pool, {
   AssetRecord,
   DamageHistoryRecord,
+  ensureLoanDestinationColumn,
   ImportAiLogRecord,
   LaporanPemeriksaanRecord,
   LoanRecord,
@@ -303,10 +304,12 @@ export async function getAssets(filter?: {
   pic_unit_id?: number;
 }): Promise<AssetRecord[]> {
   try {
+    const hasDest = await ensureLoanDestinationColumn();
+    const destExpr = hasDest ? "COALESCE(NULLIF(p.lokasi_destinasi, ''), pu.unit_nama)" : 'pu.unit_nama';
     let sql = `
       SELECT a.*, u.unit_nama, u.unit_kod,
              (SELECT p.unit_peminjam_id FROM tbl_pinjaman p WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_unit_id,
-             (SELECT pu.unit_nama FROM tbl_pinjaman p LEFT JOIN tbl_unit pu ON p.unit_peminjam_id = pu.unit_id WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_unit_nama,
+             (SELECT ${destExpr} FROM tbl_pinjaman p LEFT JOIN tbl_unit pu ON p.unit_peminjam_id = pu.unit_id WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_unit_nama,
              (SELECT p.peminjam_nama FROM tbl_pinjaman p WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_nama
       FROM tbl_aset a 
       LEFT JOIN tbl_unit u ON a.unit_id_penempatan = u.unit_id 
@@ -382,8 +385,10 @@ export async function getAssetById(id: number): Promise<{ asset: AssetRecord | n
       [id]
     );
 
+    const hasDest = await ensureLoanDestinationColumn();
+    const destExpr = hasDest ? "COALESCE(NULLIF(p.lokasi_destinasi, ''), u.unit_nama)" : 'u.unit_nama';
     const [loanRows] = await pool.query<RowDataPacket[]>(
-      `SELECT p.*, u.unit_nama, u.unit_kod
+      `SELECT p.*, ${destExpr} AS unit_nama, u.unit_kod
        FROM tbl_pinjaman p
        LEFT JOIN tbl_unit u ON p.unit_peminjam_id = u.unit_id
        WHERE p.aset_id = ? AND p.status = 'Aktif'
@@ -407,8 +412,10 @@ export { formatRM, formatTarikh } from './format';
 // 11. Get Active Loans
 export async function getActiveLoans(unitId?: number | null): Promise<LoanRecord[]> {
   try {
+    const hasDest = await ensureLoanDestinationColumn();
+    const destExpr = hasDest ? "COALESCE(NULLIF(p.lokasi_destinasi, ''), u.unit_nama)" : 'u.unit_nama';
     let sql = `
-      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, a.aset_jenama, u.unit_nama,
+      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, a.aset_jenama, ${destExpr} AS unit_nama,
              DATEDIFF(CURDATE(), p.tarikh_pinjam) as tempoh_pinjaman,
              DATEDIFF(CURDATE(), p.tarikh_pulang_dijangka) as hari_lewat
       FROM tbl_pinjaman p
@@ -436,8 +443,10 @@ export async function getActiveLoans(unitId?: number | null): Promise<LoanRecord
 // 12. Get Completed Loans
 export async function getCompletedLoans(limit = 20, unitId?: number | null): Promise<LoanRecord[]> {
   try {
+    const hasDest = await ensureLoanDestinationColumn();
+    const destExpr = hasDest ? "COALESCE(NULLIF(p.lokasi_destinasi, ''), u.unit_nama)" : 'u.unit_nama';
     let sql = `
-      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, u.unit_nama 
+      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, ${destExpr} AS unit_nama 
       FROM tbl_pinjaman p
       JOIN tbl_aset a ON p.aset_id = a.aset_id
       LEFT JOIN tbl_unit u ON p.unit_peminjam_id = u.unit_id
