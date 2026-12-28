@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   BarChart,
@@ -34,14 +33,11 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
-  Sparkles,
-  ClipboardCheck,
   MapPin,
 } from 'lucide-react';
 import {
   analyzeReportMlAction,
   deleteReportBatchAction,
-  loadBaselineDemoMlAction,
   saveReportAndImportAction,
 } from '@/app/actions/import-ai';
 import type { LaporanPemeriksaanRecord } from '@/lib/db';
@@ -131,25 +127,6 @@ export default function ImportAiClient({
   const [showMlPanel, setShowMlPanel] = useState(false);
   const [predRiskFilter, setPredRiskFilter] = useState<'Semua' | 'Kritikal' | 'Tinggi' | 'Sederhana' | 'Rendah'>('Semua');
   const [predSearch, setPredSearch] = useState('');
-
-  const handleRunBaseline = async () => {
-    setIsAnalyzing(true);
-    setErrorMsg(null);
-    setSaveMessage(null);
-    try {
-      const res = await loadBaselineDemoMlAction();
-      if (!res.success) {
-        setErrorMsg(res.error || 'Gagal menjalankan analisis data rasmi 2025.');
-        setResult(null);
-      } else {
-        setResult(res);
-      }
-    } catch {
-      setErrorMsg('Ralat pelayan semasa menjalankan enjin ML.');
-    } finally {
-      setIsAnalyzing(false);
-    }
-  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
@@ -402,26 +379,7 @@ export default function ImportAiClient({
           )}
         </div>
 
-        <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleRunBaseline}
-              disabled={isAnalyzing}
-              className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 disabled:opacity-50 text-[#002B7F] border border-blue-200 text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Analisis Data Rasmi 2025 (215 Aset)</span>
-            </button>
-            <Link
-              href="/admin/laporan-kewpa?tab=pemeriksaan"
-              className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <ClipboardCheck className="w-3.5 h-3.5" />
-              <span>Borang Pemeriksaan (KEW.PA-11)</span>
-            </Link>
-          </div>
-
+        <div className="mt-4 flex justify-end">
           <button
             type="button"
             onClick={handleAnalyzeUpload}
