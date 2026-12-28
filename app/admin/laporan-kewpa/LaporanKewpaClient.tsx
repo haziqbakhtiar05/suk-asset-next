@@ -187,15 +187,6 @@ export default function LaporanKewpaClient({
         >
           <FileEdit className="w-4 h-4 shrink-0" />
           <span>Borang Rasmi KEW.PA-3 &amp; KEW.PA-4 (Boleh Edit)</span>
-          <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-              activeTab === 'borang'
-                ? 'bg-amber-400 text-[#002B7F]'
-                : 'bg-blue-100 text-blue-800'
-            }`}
-          >
-            Format SUK Johor
-          </span>
         </button>
 
         <button
