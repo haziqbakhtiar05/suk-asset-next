@@ -7,6 +7,7 @@ import type { KewpaArchiveRecord } from '@/lib/data';
 import { formatRM, formatTarikh } from '@/lib/format';
 import { saveKewpaReportAction } from '@/app/actions/reports';
 import KewpaOfficialFormEditor from './KewpaOfficialFormEditor';
+import KewpaInspectionEditor from './KewpaInspectionEditor';
 import {
   FileText,
   Printer,
@@ -17,6 +18,7 @@ import {
   RotateCw,
   FileEdit,
   Table2,
+  ClipboardCheck,
 } from 'lucide-react';
 
 interface LaporanKewpaClientProps {
@@ -26,7 +28,9 @@ interface LaporanKewpaClientProps {
   items: AssetRecord[];
   allAssets: AssetRecord[];
   initialAssetId?: number;
-  initialTab?: 'borang' | 'senarai';
+  initialTab?: 'borang' | 'pemeriksaan' | 'senarai';
+  latestInspectionTahun: number | null;
+  latestInspectionMap: Record<string, string>;
   units: UnitRecord[];
   availableYears: number[];
   archiveRecords: KewpaArchiveRecord[];
@@ -41,6 +45,8 @@ export default function LaporanKewpaClient({
   allAssets,
   initialAssetId,
   initialTab = 'borang',
+  latestInspectionTahun,
+  latestInspectionMap,
   units,
   availableYears,
   archiveRecords,
@@ -49,7 +55,7 @@ export default function LaporanKewpaClient({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const [activeTab, setActiveTab] = useState<'borang' | 'senarai'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'borang' | 'pemeriksaan' | 'senarai'>(initialTab);
   const [selectedFormAssetId, setSelectedFormAssetId] = useState<number | undefined>(initialAssetId);
 
   const [selectedJenis, setSelectedJenis] = useState<'KEW.PA-2' | 'KEW.PA-3'>(jenis);
@@ -175,31 +181,53 @@ export default function LaporanKewpaClient({
       </div>
 
       {/* Mode Switcher Tabs (No Print) */}
-      <div className="no-print bg-white rounded-2xl border border-slate-200 p-2 shadow-sm flex flex-col sm:flex-row gap-2">
+      <div className="no-print bg-white rounded-2xl border border-slate-200 p-2 shadow-sm grid grid-cols-1 md:grid-cols-3 gap-2">
         <button
           type="button"
           onClick={() => setActiveTab('borang')}
-          className={`flex-1 flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'borang'
               ? 'bg-[#002B7F] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
           <FileEdit className="w-4 h-4 shrink-0" />
-          <span>Borang Rasmi KEW.PA-3 &amp; KEW.PA-4 (Boleh Edit)</span>
+          <span>Borang Rasmi KEW.PA-3 &amp; KEW.PA-4</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('pemeriksaan')}
+          className={`flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'pemeriksaan'
+              ? 'bg-[#002B7F] text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+          }`}
+        >
+          <ClipboardCheck className="w-4 h-4 shrink-0" />
+          <span>Pemeriksaan Aset (KEW.PA-11)</span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+              activeTab === 'pemeriksaan'
+                ? 'bg-white/20 text-white'
+                : 'bg-emerald-100 text-emerald-800'
+            }`}
+          >
+            {allAssets.length} Aset
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('senarai')}
-          className={`flex-1 flex items-center justify-center gap-2.5 px-4 py-3 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-2 px-3.5 py-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeTab === 'senarai'
               ? 'bg-[#002B7F] text-white shadow-sm'
               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
           }`}
         >
           <Table2 className="w-4 h-4 shrink-0" />
-          <span>Senarai Ringkasan Daftar (Semua Aset)</span>
+          <span>Senarai Ringkasan Daftar</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
               activeTab === 'senarai'
@@ -220,6 +248,17 @@ export default function LaporanKewpaClient({
           initialAssetId={selectedFormAssetId}
           currentUserNama={currentUserNama}
           onArchived={() => router.refresh()}
+        />
+      )}
+
+      {/* TAB 2: Full Online Physical Inspection Sheet (KEW.PA-11) */}
+      {activeTab === 'pemeriksaan' && (
+        <KewpaInspectionEditor
+          allAssets={allAssets}
+          units={units}
+          currentUserNama={currentUserNama}
+          latestInspectionTahun={latestInspectionTahun}
+          latestInspectionMap={latestInspectionMap}
         />
       )}
 

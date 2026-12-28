@@ -352,9 +352,137 @@ export async function deleteReportBatchAction(laporanId: number): Promise<{ succ
     await pool.query('DELETE FROM tbl_laporan_pemeriksaan WHERE laporan_id = ?', [laporanId]);
     revalidatePath('/admin/import-ai');
     revalidatePath('/admin/dashboard');
+    revalidatePath('/admin/laporan-kewpa');
     return { success: true };
   } catch (err: unknown) {
     return { success: false, error: err instanceof Error ? err.message : 'Gagal memadam laporan.' };
+  }
+}
+
+/**
+ * 5. Submit Full Online Physical Inspection Sheet (KEW.PA-11) directly into the ML Pipeline & MySQL
+ */
+export async function submitOnlineInspectionAction(payload: {
+  tahunPemeriksaan: number;
+  namaLaporan?: string;
+  syncToInventory: boolean;
+  rows: {
+    kodKewpa: string;
+    namaAset: string;
+    kategoriKewpa: 'Harta Modal' | 'Aset Bernilai Rendah';
+    hargaAnggaran: number;
+    tarikhBeli?: string | null;
+    lokasiRekod: string;
+    lokasiSebenar: string;
+  }[];
+}): Promise<{
+  success: boolean;
+  laporanId?: number;
+  message?: string;
+  error?: string;
+  summary?: {
+    jumlahRekod: number;
+    selari: number;
+    berubahLokasi: number;
+    berisikoHilang: number;
+    kadarKetidakselarasan: number;
+    purataRisikoML: number;
+    ramalanJumlahBermasalah: number;
+    ketepatanModelCv: number;
+  };
+}> {
+  const session = await getSession();
+  if (!session || session.role !== 'admin') {
+    return { success: false, error: 'Akses ditolak. Hanya pentadbir (Admin) dibenarkan menyimpan pemeriksaan.' };
+  }
+
+  if (!payload.rows || payload.rows.length === 0) {
+    return { success: false, error: 'Tiada rekod aset untuk disimpan.' };
+  }
+
+  try {
+    let typoCount = 0;
+    const parsedRows: ParsedInspectionRow[] = payload.rows.map((item, idx) => {
+      const loc = classifyLocationAndDestination(item.lokasiRekod, item.lokasiSebenar);
+      if (loc.notaPembersihan) typoCount++;
+      const { kelasBarang, tahapKemudahalihan } = classifyAssetTypeAndMobility(item.namaAset);
+      return {
+        rowIndex: idx + 1,
+        kodKewpa: item.kodKewpa,
+        namaAset: item.namaAset,
+        kategoriKewpa: item.kategoriKewpa,
+        hargaAnggaran: Number(item.hargaAnggaran || (item.kategoriKewpa === 'Harta Modal' ? 2800 : 450)),
+        tarikhBeli: item.tarikhBeli ? String(item.tarikhBeli).slice(0, 10) : `${payload.tahunPemeriksaan}-01-15`,
+        lokasiRekodAsal: item.lokasiRekod,
+        unitRekodKod: loc.unitRekod.kod,
+        unitRekodNama: loc.unitRekod.nama,
+        lokasiSebenarAsal: item.lokasiSebenar,
+        lokasiSebenarBersih: loc.lokasiSebenarBersih,
+        unitSebenarKod: loc.unitSebenar ? loc.unitSebenar.kod : null,
+        statusLokasi: loc.statusLokasi,
+        zonDestinasi: loc.zonDestinasi,
+        kelasBarang,
+        tahapKemudahalihan,
+        statusAset: loc.statusLokasi === 'Berisiko Hilang' ? 'Hilang' : 'Sedia',
+        catatan: `Pemeriksaan KEW.PA-11 ${payload.tahunPemeriksaan} | Lokasi Sebenar: ${loc.lokasiSebenarBersih}`,
+        notaPembersihan: loc.notaPembersihan,
+      };
+    });
+
+    const [historicalSamples, historicalFrequencyMap] = await Promise.all([
+      getHistoricalTrainingSamples(1500),
+      getHistoricalFrequencyMap(),
+    ]);
+
+    const fileName =
+      payload.namaLaporan?.trim() ||
+      `Pemeriksaan Fizikal Aset SUK Johor ${payload.tahunPemeriksaan} (KEW.PA-11 Dalam Talian)`;
+
+    const mlResult = analyzeAndPredictReport({
+      fileName,
+      tahunPemeriksaan: payload.tahunPemeriksaan,
+      formatDikesan: 'Borang Pemeriksaan Dalam Talian (KEW.PA-11)',
+      jumlahTypoDibetulkan: typoCount,
+      rows: parsedRows,
+      historicalSamples,
+      historicalFrequencyMap,
+    });
+
+    const rfAcc = mlResult.evaluasiModel.perbandinganModel[0]?.accuracy || 0;
+    const saved = await saveReportAndImportAction({
+      fileName,
+      tahunPemeriksaan: payload.tahunPemeriksaan,
+      ringkasanMl: mlResult.ringkasanEksekutif,
+      ketepatanModelCv: rfAcc,
+      statistik: mlResult.statistik,
+      predictions: mlResult.predictions,
+      syncToInventory: payload.syncToInventory,
+    });
+
+    if (!saved.success) {
+      return { success: false, error: saved.error || 'Gagal menyimpan rekod pemeriksaan.' };
+    }
+
+    revalidatePath('/admin/laporan-kewpa');
+
+    return {
+      success: true,
+      laporanId: saved.laporanId,
+      message: `Pemeriksaan penuh (${mlResult.statistik.jumlahRekod} aset) berjaya disimpan (#${saved.laporanId}) dan dianalisis oleh enjin ML Random Forest!`,
+      summary: {
+        jumlahRekod: mlResult.statistik.jumlahRekod,
+        selari: mlResult.statistik.selari,
+        berubahLokasi: mlResult.statistik.beradaDiTempatLain,
+        berisikoHilang: mlResult.statistik.berisikoHilang,
+        kadarKetidakselarasan: mlResult.statistik.kadarKetidakselarasan,
+        purataRisikoML: mlResult.statistik.purataSkorRisikoML,
+        ramalanJumlahBermasalah: mlResult.statistik.ramalanJumlahBermasalah,
+        ketepatanModelCv: rfAcc,
+      },
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Ralat pelayan semasa menyimpan pemeriksaan.';
+    return { success: false, error: msg };
   }
 }
 

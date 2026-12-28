@@ -936,6 +936,42 @@ export async function getReportBatchRecords(laporanId: number): Promise<RekodPem
   }
 }
 
+// 28b. Get Latest Saved Inspection Locations Map (for pre-filling KEW.PA-11 online inspection sheet)
+export async function getLatestInspectionLocations(): Promise<{
+  tahun: number | null;
+  lokasiMap: Record<string, string>;
+}> {
+  try {
+    await ensureMlReportTables();
+    const [latestBatch] = await pool.query<RowDataPacket[]>(
+      `SELECT laporan_id, tahun_pemeriksaan
+       FROM tbl_laporan_pemeriksaan
+       ORDER BY laporan_id DESC
+       LIMIT 1`
+    );
+    if (!latestBatch || latestBatch.length === 0) {
+      return { tahun: null, lokasiMap: {} };
+    }
+    const latestId = Number(latestBatch[0].laporan_id);
+    const tahun = Number(latestBatch[0].tahun_pemeriksaan || new Date().getFullYear());
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT aset_kod_kewpa, lokasi_sebenar
+       FROM tbl_rekod_pemeriksaan
+       WHERE laporan_id = ?`,
+      [latestId]
+    );
+    const lokasiMap: Record<string, string> = {};
+    for (const r of rows) {
+      if (r.aset_kod_kewpa) {
+        lokasiMap[String(r.aset_kod_kewpa).trim().toUpperCase()] = String(r.lokasi_sebenar || '').trim();
+      }
+    }
+    return { tahun, lokasiMap };
+  } catch {
+    return { tahun: null, lokasiMap: {} };
+  }
+}
+
 export interface FrequentlyRelocatedAsset {
   namaAset: string;
   kategori: string;

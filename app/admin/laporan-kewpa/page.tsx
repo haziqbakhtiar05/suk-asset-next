@@ -8,7 +8,8 @@ import {
   getAllUnits, 
   getDistinctAssetYears, 
   getKewpaReportArchive,
-  getAssets
+  getAssets,
+  getLatestInspectionLocations
 } from '@/lib/data';
 import AppLayout from '@/components/AppLayout';
 import LaporanKewpaClient from './LaporanKewpaClient';
@@ -36,21 +37,24 @@ export default async function LaporanKewpaPage({ searchParams }: PageProps) {
   const rawAsetId = resolvedParams?.aset_id ? Number(resolvedParams.aset_id) : undefined;
   const initialAssetId = rawAsetId && !Number.isNaN(rawAsetId) ? rawAsetId : undefined;
   const rawTab = resolvedParams?.tab as string | undefined;
-  const initialTab: 'borang' | 'senarai' =
+  const initialTab: 'borang' | 'pemeriksaan' | 'senarai' =
     rawTab === 'senarai'
       ? 'senarai'
+      : rawTab === 'pemeriksaan'
+      ? 'pemeriksaan'
       : rawTab === 'borang' || initialAssetId
       ? 'borang'
       : rawJenis || resolvedParams?.tahun || resolvedParams?.unit_id
       ? 'senarai'
       : 'borang';
 
-  const [items, units, availableYears, archiveRecords, allAssets] = await Promise.all([
+  const [items, units, availableYears, archiveRecords, allAssets, latestInspection] = await Promise.all([
     getKewpaReportItems({ jenis, tahun, unit_id: unitId }),
     getAllUnits(),
     getDistinctAssetYears(),
     getKewpaReportArchive(15),
     getAssets(),
+    getLatestInspectionLocations(),
   ]);
 
   return (
@@ -63,6 +67,8 @@ export default async function LaporanKewpaPage({ searchParams }: PageProps) {
         allAssets={allAssets}
         initialAssetId={initialAssetId}
         initialTab={initialTab}
+        latestInspectionTahun={latestInspection.tahun}
+        latestInspectionMap={latestInspection.lokasiMap}
         units={units}
         availableYears={availableYears}
         archiveRecords={archiveRecords}
