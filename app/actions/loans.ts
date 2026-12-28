@@ -45,26 +45,37 @@ export async function createLoanAction(prevState: { success?: boolean; message?:
     const customDestination = unit_peminjam_id > 0 ? null : lokasi_destinasi;
     const hasDestColumn = await ensureLoanDestinationColumn();
 
-    if (hasDestColumn) {
-      await pool.query<ResultSetHeader>(
-        `INSERT INTO tbl_pinjaman 
-         (aset_id, peminjam_nama, unit_peminjam_id, lokasi_destinasi, tarikh_pinjam, tarikh_pulang_dijangka, status, nota_pinjaman) 
-         VALUES (?, ?, ?, ?, ?, ?, 'Aktif', ?)`,
-        [aset_id, peminjam_nama, effectiveUnitId, customDestination, tarikh_pinjam, tarikh_pulang_dijangka, nota_pinjaman]
-      );
-    } else {
-      const mergedNote = customDestination
-        ? `[Destinasi: ${customDestination}]${nota_pinjaman ? ' ' + nota_pinjaman : ''}`
-        : nota_pinjaman;
-      await pool.query<ResultSetHeader>(
-        `INSERT INTO tbl_pinjaman 
-         (aset_id, peminjam_nama, unit_peminjam_id, tarikh_pinjam, tarikh_pulang_dijangka, status, nota_pinjaman) 
-         VALUES (?, ?, ?, ?, ?, 'Aktif', ?)`,
-        [aset_id, peminjam_nama, effectiveUnitId, tarikh_pinjam, tarikh_pulang_dijangka, mergedNote]
-      );
-    }
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
 
-    await pool.query('UPDATE tbl_aset SET aset_status = "Dipinjam" WHERE aset_id = ?', [aset_id]);
+      if (hasDestColumn) {
+        await conn.query<ResultSetHeader>(
+          `INSERT INTO tbl_pinjaman 
+           (aset_id, peminjam_nama, unit_peminjam_id, lokasi_destinasi, tarikh_pinjam, tarikh_pulang_dijangka, status, nota_pinjaman) 
+           VALUES (?, ?, ?, ?, ?, ?, 'Aktif', ?)`,
+          [aset_id, peminjam_nama, effectiveUnitId, customDestination, tarikh_pinjam, tarikh_pulang_dijangka, nota_pinjaman]
+        );
+      } else {
+        const mergedNote = customDestination
+          ? `[Destinasi: ${customDestination}]${nota_pinjaman ? ' ' + nota_pinjaman : ''}`
+          : nota_pinjaman;
+        await conn.query<ResultSetHeader>(
+          `INSERT INTO tbl_pinjaman 
+           (aset_id, peminjam_nama, unit_peminjam_id, tarikh_pinjam, tarikh_pulang_dijangka, status, nota_pinjaman) 
+           VALUES (?, ?, ?, ?, ?, 'Aktif', ?)`,
+          [aset_id, peminjam_nama, effectiveUnitId, tarikh_pinjam, tarikh_pulang_dijangka, mergedNote]
+        );
+      }
+
+      await conn.query("UPDATE tbl_aset SET aset_status = 'Dipinjam' WHERE aset_id = ?", [aset_id]);
+      await conn.commit();
+    } catch (txErr) {
+      await conn.rollback();
+      throw txErr;
+    } finally {
+      conn.release();
+    }
 
     revalidatePath('/admin/pinjaman-aset');
     revalidatePath('/pic/pinjaman-aset');
