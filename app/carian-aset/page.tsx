@@ -99,7 +99,7 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
                 type="text"
                 name="q"
                 defaultValue={q}
-                placeholder="No. Siri Pendaftaran (SUKJ/...) / Nama / No Siri"
+                placeholder="No. Siri Pendaftaran (SUKJ/...) / Nama / Jenama"
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#002B7F]"
               />
             </div>
@@ -194,7 +194,6 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
                 <th className="py-3 px-4">Nama Aset</th>
                 <th className="py-3 px-4">Kategori</th>
                 <th className="py-3 px-4">Jenama &amp; Model</th>
-                <th className="py-3 px-4">No. Siri Kilang</th>
                 <th className="py-3 px-4">Penempatan Unit</th>
                 <th className="py-3 px-4 text-right">Harga (RM)</th>
                 <th className="py-3 px-4 text-center">Status</th>
@@ -204,7 +203,7 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
             <tbody className="divide-y divide-slate-100">
               {assets.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-400 text-xs">
+                  <td colSpan={8} className="py-8 text-center text-slate-400 text-xs">
                     Tiada rekod aset yang sepadan dengan parameter carian anda.
                   </td>
                 </tr>
@@ -234,9 +233,6 @@ export default async function CarianAsetPage({ searchParams }: CarianAsetPagePro
                     <td className="py-3 px-4 text-slate-600">
                       {asset.aset_jenama || '-'}
                       {asset.aset_model && <span className="text-slate-400 block text-[10px]">{asset.aset_model}</span>}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-slate-600">
-                      {asset.aset_nosiri || '-'}
                     </td>
                     <td className="py-3 px-4 text-slate-700 font-medium">
                       <div className="flex items-center gap-1">

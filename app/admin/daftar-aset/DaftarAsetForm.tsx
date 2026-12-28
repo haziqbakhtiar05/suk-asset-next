@@ -185,18 +185,7 @@ export default function DaftarAsetForm({ units, cadanganKodH, cadanganKodR }: Da
           />
         </div>
 
-        {/* 6. No. Siri */}
-        <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">No. Siri / Casis</label>
-          <input
-            type="text"
-            name="aset_nosiri"
-            placeholder="Contoh: SN-DL-98214"
-            className="w-full px-3.5 py-2 bg-white border border-slate-200 rounded-xl text-xs font-mono text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#002B7F]"
-          />
-        </div>
-
-        {/* 7. Tarikh Beli */}
+        {/* 6. Tarikh Beli */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">Tarikh Pembelian</label>
           <input

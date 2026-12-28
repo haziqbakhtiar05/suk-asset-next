@@ -437,7 +437,6 @@ export default function LaporanKewpaClient({
                       <br />
                       <span className="text-[10px] font-normal text-slate-500">(Nama, Jenama &amp; Model)</span>
                     </th>
-                    <th className="py-2.5 px-2 border-r border-slate-900 w-28">No. Siri Pembuat</th>
                     <th className="py-2.5 px-2 border-r border-slate-900 w-24">Tarikh Beli</th>
                     <th className="py-2.5 px-3 border-r border-slate-900 w-28 text-right">Harga Asal (RM)</th>
                     <th className="py-2.5 px-2 border-r border-slate-900 w-20">Unit</th>
@@ -448,7 +447,7 @@ export default function LaporanKewpaClient({
                 <tbody className="divide-y divide-slate-300">
                   {items.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-8 text-center text-slate-500 italic">
+                      <td colSpan={8} className="py-8 text-center text-slate-500 italic">
                         Tiada rekod aset ditemui untuk parameter laporan ini.
                       </td>
                     </tr>
@@ -466,9 +465,6 @@ export default function LaporanKewpaClient({
                           <div className="text-[11px] text-slate-500">
                             {(item.aset_jenama || '-') + ' / ' + (item.aset_model || '-')}
                           </div>
-                        </td>
-                        <td className="py-2 px-2 border-r border-slate-300 font-mono text-[11px] text-slate-700">
-                          {item.aset_nosiri || '-'}
                         </td>
                         <td className="py-2 px-2 text-center border-r border-slate-300 text-slate-700">
                           {formatTarikh(item.aset_tarikh_beli)}
@@ -510,7 +506,7 @@ export default function LaporanKewpaClient({
                 </tbody>
                 <tfoot className="bg-slate-100 border-t-2 border-slate-900 font-bold">
                   <tr>
-                    <td colSpan={5} className="py-2.5 px-3 text-right border-r border-slate-900 uppercase">
+                    <td colSpan={4} className="py-2.5 px-3 text-right border-r border-slate-900 uppercase">
                       JUMLAH KESELURUHAN (RM):
                     </td>
                     <td className="py-2.5 px-3 text-right border-r border-slate-900 text-blue-900 text-sm">

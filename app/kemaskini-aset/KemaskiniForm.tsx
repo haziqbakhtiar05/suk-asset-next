@@ -213,12 +213,6 @@ export default function KemaskiniForm({
                   </span>
                 </div>
                 <div className="py-2.5 flex justify-between">
-                  <span className="text-slate-500">No. Siri / Pendaftaran</span>
-                  <span className="font-mono font-medium text-slate-700">
-                    {asset.aset_nosiri || '-'}
-                  </span>
-                </div>
-                <div className="py-2.5 flex justify-between">
                   <span className="text-slate-500 flex items-center gap-1.5">
                     <Building2 className="w-4 h-4 text-slate-400" /> Penempatan Semasa
                   </span>

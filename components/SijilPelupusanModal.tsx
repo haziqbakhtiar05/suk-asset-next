@@ -167,10 +167,10 @@ export default function SijilPelupusanModal({
                 </tr>
                 <tr>
                   <td className="py-2.5 px-3 font-semibold text-slate-700 border-r border-slate-300 bg-slate-50/60">
-                    Jenama / Model / No. Siri Pembuat
+                    Jenama / Model
                   </td>
                   <td className="py-2.5 px-3 text-slate-800">
-                    {record.aset_jenama || '-'} / {record.aset_model || '-'} (No. Siri: {record.aset_nosiri || '-'})
+                    {record.aset_jenama || '-'} / {record.aset_model || '-'}
                   </td>
                 </tr>
                 <tr>
