@@ -21,8 +21,6 @@ import {
   FileSpreadsheet,
   AlertTriangle,
   CheckCircle2,
-  MapPinOff,
-  ArrowRight,
   Database,
   BarChart3,
   Repeat,
@@ -613,87 +611,36 @@ export default function ImportAiClient({
             </div>
           </div>
 
-          {/* Row 4: Unit Relocation Comparison (Actual vs ML Forecast) + Dominant Flows */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Bar Chart: Actual vs Forecast Relocations per Unit */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
-              <div className="mb-4">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                  Bilangan Aset Berubah Lokasi Mengikut Unit (Semasa vs Ramalan)
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Perbandingan bilangan aset berubah lokasi semasa dengan jangkaan pemeriksaan seterusnya.
-                </p>
-              </div>
-              <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={unitChartData} margin={{ top: 12, right: 12, left: -12, bottom: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="unit" tick={{ fontSize: 11, fill: '#334155' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#64748b' }} allowDecimals={false} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#f0f9ff',
-                        borderColor: '#38bdf8',
-                        borderWidth: '2px',
-                        fontSize: '12px',
-                        borderRadius: '12px',
-                      }}
-                    />
-                    <Legend wrapperStyle={{ fontSize: '11px' }} />
-                    <Bar dataKey="Berubah Semasa (Unit)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Ramalan Seterusnya (Unit)" fill="#002B7F" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+          {/* Row 4: Unit Relocation Comparison (Actual vs ML Forecast) */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
+            <div className="mb-4">
+              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                Bilangan Aset Berubah Lokasi Mengikut Unit (Semasa vs Ramalan)
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Perbandingan bilangan aset berubah lokasi semasa dengan jangkaan pemeriksaan seterusnya.
+              </p>
             </div>
-
-            {/* Top Movement Flows */}
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-              <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-                <div className="flex items-center gap-2">
-                  <MapPinOff className="w-4 h-4 text-amber-600" />
-                  <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Aliran Pergerakan Dominan
-                  </h3>
-                </div>
-                <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
-                  Top {result.aliranPergerakan.length}
-                </span>
-              </div>
-              <div className="p-4 space-y-3 max-h-80 overflow-y-auto">
-                {result.aliranPergerakan.length === 0 ? (
-                  <p className="text-xs text-slate-400 text-center py-6">
-                    Semua aset berada selari di unit rekod.
-                  </p>
-                ) : (
-                  result.aliranPergerakan.map((flow, i) => (
-                    <div key={i} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-mono font-bold text-[#002B7F] bg-blue-50 px-1.5 py-0.5 rounded shrink-0">
-                            {flow.dariUnitKod}
-                          </span>
-                          <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-semibold text-slate-800 truncate" title={flow.keLokasi}>
-                            {flow.keLokasi}
-                          </span>
-                        </div>
-                        <span className="font-bold text-slate-700 shrink-0">
-                          {flow.bilangan} ({flow.peratus}%)
-                        </span>
-                      </div>
-                      <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-[#002B7F] rounded-full"
-                          style={{ width: `${Math.min(100, Math.max(4, flow.peratus))}%` }}
-                        />
-                      </div>
-                      <div className="text-[10px] text-slate-400">Zon: {flow.zonDestinasi}</div>
-                    </div>
-                  ))
-                )}
-              </div>
+            <div className="h-72 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={unitChartData} margin={{ top: 12, right: 12, left: -12, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="unit" tick={{ fontSize: 11, fill: '#334155' }} />
+                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#f0f9ff',
+                      borderColor: '#38bdf8',
+                      borderWidth: '2px',
+                      fontSize: '12px',
+                      borderRadius: '12px',
+                    }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '11px' }} />
+                  <Bar dataKey="Berubah Semasa (Unit)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Ramalan Seterusnya (Unit)" fill="#002B7F" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           </div>
 
