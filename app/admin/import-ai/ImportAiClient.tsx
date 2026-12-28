@@ -395,8 +395,8 @@ export default function ImportAiClient({
       {/* =================================================================== */}
       {result && (
         <div className="space-y-6">
-          {/* Row 1: 4 Clean KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {/* Row 1: 3 Clean KPI Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs relative overflow-hidden">
               <p className="text-xs font-semibold text-slate-500">Jumlah Rekod Laporan</p>
               <h3 className="text-2xl font-bold text-slate-900 mt-1">
@@ -433,17 +433,6 @@ export default function ImportAiClient({
                 {result.statistik.kadarKetidakselarasan}% berada di luar unit asal
               </p>
               <div className="h-1 bg-amber-500 absolute bottom-0 left-0 right-0" />
-            </div>
-
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs relative overflow-hidden">
-              <p className="text-xs font-semibold text-slate-500">Ramalan (Pemeriksaan Seterusnya)</p>
-              <h3 className="text-2xl font-bold text-indigo-700 mt-1">
-                ~{result.statistik.ramalanJumlahBermasalah} Aset
-              </h3>
-              <p className="text-[11px] text-slate-600 mt-1">
-                Jangkaan aset berkemungkinan berubah lokasi
-              </p>
-              <div className="h-1 bg-indigo-600 absolute bottom-0 left-0 right-0" />
             </div>
           </div>
 
