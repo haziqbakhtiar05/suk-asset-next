@@ -23,7 +23,6 @@ import {
   CheckCircle2,
   Database,
   BarChart3,
-  Repeat,
   Trash2,
   Loader2,
 } from 'lucide-react';
@@ -35,19 +34,8 @@ import {
 import type { LaporanPemeriksaanRecord } from '@/lib/db';
 import type { ReportMlAnalyticsResult } from '@/lib/ml/placement-ml-engine';
 
-interface RepeatOffenderRow {
-  aset_kod_kewpa: string;
-  aset_nama: string;
-  unit_rekod_kod: string;
-  kekerapan_tidak_selari: number;
-  jumlah_laporan: number;
-  lokasi_terkini: string;
-  purata_risiko: number;
-}
-
 interface ImportAiClientProps {
   initialBatches: LaporanPemeriksaanRecord[];
-  initialRepeatOffenders: RepeatOffenderRow[];
 }
 
 const ZONE_COLORS: Record<string, string> = {
@@ -100,7 +88,6 @@ function AssetRelocTooltip({
 
 export default function ImportAiClient({
   initialBatches,
-  initialRepeatOffenders,
 }: ImportAiClientProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -564,116 +551,72 @@ export default function ImportAiClient({
       )}
 
       {/* =================================================================== */}
-      {/* MULTI-REPORT HISTORY & REPEAT RELOCATION FREQUENCY (FROM MYSQL)     */}
+      {/* MULTI-REPORT HISTORY (FROM MYSQL)                                   */}
       {/* =================================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Saved Audit Report Batches */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="w-4 h-4 text-[#002B7F]" />
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Sejarah Laporan Pemeriksaan Disimpan (Multi-Laporan)
-              </h3>
-            </div>
-            <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
-              {initialBatches.length} Laporan
-            </span>
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+          <div className="flex items-center gap-2">
+            <FileSpreadsheet className="w-4 h-4 text-[#002B7F]" />
+            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+              Sejarah Laporan Pemeriksaan Disimpan (Multi-Laporan)
+            </h3>
           </div>
-
-          <div className="overflow-x-auto">
-            {initialBatches.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-400">
-                Belum ada laporan pemeriksaan disimpan. Muat naik fail Excel/CSV dan klik{' '}
-                <strong>Simpan Laporan ke Pangkalan Data</strong> untuk mula menjejak sejarah kekerapan.
-              </div>
-            ) : (
-              <table className="w-full text-left border-collapse">
-                <thead className="border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold bg-white">
-                  <tr>
-                    <th className="py-2.5 px-4">Fail Laporan</th>
-                    <th className="py-2.5 px-2 text-center">Tahun</th>
-                    <th className="py-2.5 px-2 text-center">Rekod</th>
-                    <th className="py-2.5 px-2 text-center">Berubah Lokasi</th>
-                    <th className="py-2.5 px-3 text-center">Tindakan</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {initialBatches.map((b) => (
-                    <tr key={b.laporan_id} className="hover:bg-slate-50/60">
-                      <td className="py-2.5 px-4">
-                        <div className="font-semibold text-slate-800 max-w-[240px] truncate" title={b.nama_fail}>
-                          {b.nama_fail}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          Oleh {b.uploaded_by_nama || 'Admin'}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-700">
-                        {b.tahun_pemeriksaan}
-                      </td>
-                      <td className="py-2.5 px-2 text-center text-slate-700">{b.jumlah_rekod}</td>
-                      <td className="py-2.5 px-2 text-center font-bold text-amber-700">
-                        {b.jumlah_tidak_selari + b.jumlah_berisiko_hilang} ({b.kadar_ketidakselarasan}%)
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteBatch(b.laporan_id)}
-                          disabled={deletingId === b.laporan_id}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
-                          title="Padam laporan sejarah"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+          <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">
+            {initialBatches.length} Laporan
+          </span>
         </div>
 
-        {/* Repeat Relocated Assets Across Reports */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-            <div className="flex items-center gap-2">
-              <Repeat className="w-4 h-4 text-[#002B7F]" />
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Aset Berulang Kali Berubah Lokasi
-              </h3>
+        <div className="overflow-x-auto">
+          {initialBatches.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-400">
+              Belum ada laporan pemeriksaan disimpan. Muat naik fail Excel/CSV dan klik{' '}
+              <strong>Simpan Laporan ke Pangkalan Data</strong> untuk menyimpan rekod sejarah.
             </div>
-            <span className="text-[10px] font-bold bg-blue-100 text-[#002B7F] px-2 py-0.5 rounded-full">
-              Top {initialRepeatOffenders.length}
-            </span>
-          </div>
-          <div className="p-4 divide-y divide-slate-100 max-h-80 overflow-y-auto">
-            {initialRepeatOffenders.length === 0 ? (
-              <div className="p-5 text-center text-xs text-slate-400">
-                Simpan laporan pemeriksaan untuk mula menjejak kekerapan aset yang sama berubah lokasi.
-              </div>
-            ) : (
-              initialRepeatOffenders.map((item) => (
-                <div key={item.aset_kod_kewpa} className="py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-mono font-bold text-[#002B7F]">
-                      {item.aset_kod_kewpa}
-                    </div>
-                    <div className="text-xs font-semibold text-slate-800 truncate">{item.aset_nama}</div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">
-                      {item.unit_rekod_kod} &rarr; <strong>{item.lokasi_terkini}</strong>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="inline-block text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
-                      {item.kekerapan_tidak_selari}/{item.jumlah_laporan}x berubah
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+          ) : (
+            <table className="w-full text-left border-collapse">
+              <thead className="border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold bg-white">
+                <tr>
+                  <th className="py-2.5 px-4">Fail Laporan</th>
+                  <th className="py-2.5 px-2 text-center">Tahun</th>
+                  <th className="py-2.5 px-2 text-center">Rekod</th>
+                  <th className="py-2.5 px-2 text-center">Berubah Lokasi</th>
+                  <th className="py-2.5 px-3 text-center">Tindakan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs">
+                {initialBatches.map((b) => (
+                  <tr key={b.laporan_id} className="hover:bg-slate-50/60">
+                    <td className="py-2.5 px-4">
+                      <div className="font-semibold text-slate-800 max-w-md truncate" title={b.nama_fail}>
+                        {b.nama_fail}
+                      </div>
+                      <div className="text-[10px] text-slate-400">
+                        Oleh {b.uploaded_by_nama || 'Admin'}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-700">
+                      {b.tahun_pemeriksaan}
+                    </td>
+                    <td className="py-2.5 px-2 text-center text-slate-700">{b.jumlah_rekod}</td>
+                    <td className="py-2.5 px-2 text-center font-bold text-amber-700">
+                      {b.jumlah_tidak_selari + b.jumlah_berisiko_hilang} ({b.kadar_ketidakselarasan}%)
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBatch(b.laporan_id)}
+                        disabled={deletingId === b.laporan_id}
+                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Padam laporan sejarah"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
     </div>
