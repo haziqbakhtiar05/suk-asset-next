@@ -478,64 +478,40 @@ export default function ImportAiClient({
             </div>
           </div>
 
-          {/* Row 2: Executive Summary + Save to Database Action */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
-            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-              <div className="flex-1 space-y-3">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#002B7F]">
-                    Ringkasan Eksekutif &amp; Cadangan Semakan
-                  </span>
-                  <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
-                    {result.formatDikesan} &bull; Tahun {result.tahunPemeriksaan}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-700 leading-relaxed">{result.ringkasanEksekutif}</p>
-                <ul className="space-y-1.5">
-                  {result.cadanganTindakan.map((c, idx) => (
-                    <li key={idx} className="text-xs text-slate-600 flex items-start gap-2">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>{c}</span>
-                    </li>
-                  ))}
-                </ul>
+          {/* Row 2: Save to Database Action */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 px-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="text-xs font-bold text-slate-800 flex items-center gap-2 flex-wrap">
+                <Database className="w-4 h-4 text-[#002B7F]" />
+                <span>Simpan Rekod &amp; Jejak Kekerapan</span>
+                <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                  Tahun {result.tahunPemeriksaan}
+                </span>
               </div>
-
-              <div className="lg:w-80 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 shrink-0">
-                <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Database className="w-4 h-4 text-[#002B7F]" />
-                  <span>Simpan Rekod &amp; Jejak Kekerapan</span>
-                </div>
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  Menyimpan laporan ini membolehkan sistem menjejak kekerapan aset yang sama berulang
-                  kali berubah lokasi merentas pemeriksaan.
-                </p>
-                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={syncToInventory}
-                    onChange={(e) => setSyncToInventory(e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-[#002B7F]"
-                  />
-                  <span>
-                    Turut daftar / kemaskini rekod ke inventori utama aset
-                  </span>
-                </label>
-                <button
-                  type="button"
-                  onClick={handleSaveSnapshot}
-                  disabled={isSaving}
-                  className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  {isSaving ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Database className="w-4 h-4" />
-                  )}
-                  <span>Simpan Laporan ke Pangkalan Data</span>
-                </button>
-              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={syncToInventory}
+                  onChange={(e) => setSyncToInventory(e.target.checked)}
+                  className="rounded border-slate-300 text-[#002B7F]"
+                />
+                <span>Turut daftar / kemaskini rekod ke inventori utama aset</span>
+              </label>
             </div>
+
+            <button
+              type="button"
+              onClick={handleSaveSnapshot}
+              disabled={isSaving}
+              className="md:w-auto w-full py-2.5 px-5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              {isSaving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Database className="w-4 h-4" />
+              )}
+              <span>Simpan Laporan ke Pangkalan Data</span>
+            </button>
           </div>
 
           {/* Row 3: Top Relocated Assets Chart + Destination Zone Pie Chart */}
