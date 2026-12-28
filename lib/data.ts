@@ -303,6 +303,12 @@ export async function getUnitDistribution() {
   }
 }
 
+function resolveLoanDestination(row: RowDataPacket): string {
+  const custom = row.lokasi_destinasi ? String(row.lokasi_destinasi).trim() : '';
+  if (custom) return custom;
+  return row.unit_peminjam_nama ? String(row.unit_peminjam_nama) : (row.unit_nama ? String(row.unit_nama) : 'SUK Johor');
+}
+
 // 7. Get Assets with filtering
 export async function getAssets(filter?: {
   q?: string;
@@ -312,23 +318,18 @@ export async function getAssets(filter?: {
   pic_unit_id?: number;
 }): Promise<AssetRecord[]> {
   try {
-    const hasDest = await ensureLoanDestinationColumn();
-    const destExpr = hasDest ? "COALESCE(NULLIF(p.lokasi_destinasi, ''), pu.unit_nama)" : 'pu.unit_nama';
     let sql = `
-      SELECT a.*, u.unit_nama, u.unit_kod,
-             (SELECT p.unit_peminjam_id FROM tbl_pinjaman p WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_unit_id,
-             (SELECT ${destExpr} FROM tbl_pinjaman p LEFT JOIN tbl_unit pu ON p.unit_peminjam_id = pu.unit_id WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_unit_nama,
-             (SELECT p.peminjam_nama FROM tbl_pinjaman p WHERE p.aset_id = a.aset_id AND p.status = 'Aktif' ORDER BY p.pinjaman_id DESC LIMIT 1) AS peminjam_nama
+      SELECT a.*, u.unit_nama, u.unit_kod
       FROM tbl_aset a 
       LEFT JOIN tbl_unit u ON a.unit_id_penempatan = u.unit_id 
       WHERE 1=1
     `;
     const params: (string | number)[] = [];
 
-    if (filter?.q) {
-      sql += ' AND (a.aset_kod_kewpa LIKE ? OR a.aset_nama LIKE ? OR a.aset_jenama LIKE ? OR a.aset_model LIKE ? OR a.aset_nosiri LIKE ?)';
-      const like = `%${filter.q}%`;
-      params.push(like, like, like, like, like);
+    if (filter?.q && filter.q.trim()) {
+      sql += ' AND (a.aset_kod_kewpa LIKE ? OR a.aset_nama LIKE ? OR a.aset_jenama LIKE ? OR a.aset_model LIKE ?)';
+      const like = `%${filter.q.trim()}%`;
+      params.push(like, like, like, like);
     }
 
     if (filter?.kategori) {
@@ -362,7 +363,40 @@ export async function getAssets(filter?: {
     sql += ' ORDER BY a.aset_id DESC';
 
     const [rows] = await pool.query<RowDataPacket[]>(sql, params);
-    return rows as AssetRecord[];
+    const assets = rows as AssetRecord[];
+
+    // Attach active loan borrower & destination safely in JS (avoids SQL collation conflicts)
+    if (assets.length > 0) {
+      try {
+        await ensureLoanDestinationColumn();
+        const [activeLoanRows] = await pool.query<RowDataPacket[]>(
+          `SELECT p.aset_id, p.unit_peminjam_id, p.peminjam_nama, p.lokasi_destinasi, u.unit_nama AS unit_peminjam_nama
+           FROM tbl_pinjaman p
+           LEFT JOIN tbl_unit u ON p.unit_peminjam_id = u.unit_id
+           WHERE p.status = 'Aktif'
+           ORDER BY p.pinjaman_id DESC`
+        );
+        const loanByAsset = new Map<number, RowDataPacket>();
+        for (const lr of activeLoanRows) {
+          const aid = Number(lr.aset_id);
+          if (!loanByAsset.has(aid)) {
+            loanByAsset.set(aid, lr);
+          }
+        }
+        for (const asset of assets) {
+          const loan = loanByAsset.get(Number(asset.aset_id));
+          if (loan) {
+            asset.peminjam_unit_id = Number(loan.unit_peminjam_id || 0) || null;
+            asset.peminjam_unit_nama = resolveLoanDestination(loan);
+            asset.peminjam_nama = loan.peminjam_nama ? String(loan.peminjam_nama) : null;
+          }
+        }
+      } catch (loanErr) {
+        console.error('Active loan enrich warning in getAssets:', loanErr);
+      }
+    }
+
+    return assets;
   } catch (err) {
     console.error('Error fetching assets:', err);
     return [];
@@ -393,10 +427,9 @@ export async function getAssetById(id: number): Promise<{ asset: AssetRecord | n
       [id]
     );
 
-    const hasDest = await ensureLoanDestinationColumn();
-    const destExpr = hasDest ? "COALESCE(NULLIF(p.lokasi_destinasi, ''), u.unit_nama)" : 'u.unit_nama';
+    await ensureLoanDestinationColumn();
     const [loanRows] = await pool.query<RowDataPacket[]>(
-      `SELECT p.*, ${destExpr} AS unit_nama, u.unit_kod
+      `SELECT p.*, u.unit_nama AS unit_peminjam_nama, u.unit_kod
        FROM tbl_pinjaman p
        LEFT JOIN tbl_unit u ON p.unit_peminjam_id = u.unit_id
        WHERE p.aset_id = ? AND p.status = 'Aktif'
@@ -405,10 +438,15 @@ export async function getAssetById(id: number): Promise<{ asset: AssetRecord | n
       [id]
     );
 
+    const activeLoan =
+      loanRows && loanRows.length > 0
+        ? ({ ...loanRows[0], unit_nama: resolveLoanDestination(loanRows[0]) } as LoanRecord)
+        : null;
+
     return {
       asset: rows[0] as AssetRecord,
       damageHistory: damageRows as DamageHistoryRecord[],
-      activeLoan: loanRows && loanRows.length > 0 ? (loanRows[0] as LoanRecord) : null,
+      activeLoan,
     };
   } catch {
     return { asset: null, damageHistory: [], activeLoan: null };
@@ -420,10 +458,9 @@ export { formatRM, formatTarikh } from './format';
 // 11. Get Active Loans
 export async function getActiveLoans(unitId?: number | null): Promise<LoanRecord[]> {
   try {
-    const hasDest = await ensureLoanDestinationColumn();
-    const destExpr = hasDest ? "COALESCE(NULLIF(p.lokasi_destinasi, ''), u.unit_nama)" : 'u.unit_nama';
+    await ensureLoanDestinationColumn();
     let sql = `
-      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, a.aset_jenama, ${destExpr} AS unit_nama,
+      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, a.aset_jenama, u.unit_nama AS unit_peminjam_nama,
              DATEDIFF(CURDATE(), p.tarikh_pinjam) as tempoh_pinjaman,
              DATEDIFF(CURDATE(), p.tarikh_pulang_dijangka) as hari_lewat
       FROM tbl_pinjaman p
@@ -441,7 +478,7 @@ export async function getActiveLoans(unitId?: number | null): Promise<LoanRecord
     sql += ' ORDER BY p.tarikh_pulang_dijangka ASC';
 
     const [rows] = await pool.query<RowDataPacket[]>(sql, params);
-    return rows as LoanRecord[];
+    return rows.map((r) => ({ ...r, unit_nama: resolveLoanDestination(r) })) as LoanRecord[];
   } catch (err) {
     console.error('Error fetching active loans:', err);
     return [];
@@ -451,10 +488,9 @@ export async function getActiveLoans(unitId?: number | null): Promise<LoanRecord
 // 12. Get Completed Loans
 export async function getCompletedLoans(limit = 20, unitId?: number | null): Promise<LoanRecord[]> {
   try {
-    const hasDest = await ensureLoanDestinationColumn();
-    const destExpr = hasDest ? "COALESCE(NULLIF(p.lokasi_destinasi, ''), u.unit_nama)" : 'u.unit_nama';
+    await ensureLoanDestinationColumn();
     let sql = `
-      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, ${destExpr} AS unit_nama 
+      SELECT p.*, a.aset_kod_kewpa, a.aset_nama, u.unit_nama AS unit_peminjam_nama
       FROM tbl_pinjaman p
       JOIN tbl_aset a ON p.aset_id = a.aset_id
       LEFT JOIN tbl_unit u ON p.unit_peminjam_id = u.unit_id
@@ -471,7 +507,7 @@ export async function getCompletedLoans(limit = 20, unitId?: number | null): Pro
     params.push(limit);
 
     const [rows] = await pool.query<RowDataPacket[]>(sql, params);
-    return rows as LoanRecord[];
+    return rows.map((r) => ({ ...r, unit_nama: resolveLoanDestination(r) })) as LoanRecord[];
   } catch (err) {
     console.error('Error fetching completed loans:', err);
     return [];

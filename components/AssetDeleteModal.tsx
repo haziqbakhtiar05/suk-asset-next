@@ -17,6 +17,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { lupusDanPadamAssetAction } from '@/app/actions/pelupusan';
+import { deleteAssetAction } from '@/app/actions/assets';
 import SijilPelupusanModal from './SijilPelupusanModal';
 import type { PelupusanRecord } from '@/lib/db';
 import { formatRM } from '@/lib/format';
@@ -42,6 +43,7 @@ export default function AssetDeleteModal({
 }: AssetDeleteModalProps) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'lupus' | 'padam'>('lupus');
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -68,9 +70,23 @@ export default function AssetDeleteModal({
 
   const handleOpen = () => {
     setError(null);
+    setModalMode('lupus');
     setSuccessData(null);
     setShowCertificate(false);
     setIsOpen(true);
+  };
+
+  const handleDirectDelete = () => {
+    setError(null);
+    startTransition(async () => {
+      const res = await deleteAssetAction(assetId);
+      if (!res.success) {
+        setError(res.error || 'Gagal memadam rekod aset.');
+      } else {
+        handleClose();
+        router.refresh();
+      }
+    });
   };
 
   const handleClose = () => {
@@ -238,8 +254,90 @@ export default function AssetDeleteModal({
                 </div>
               </div>
             ) : (
+              <div className="p-5 sm:p-6 space-y-5">
+                {/* Mode Switcher: Official Disposal (KEW.PA-19) vs Direct Delete */}
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalMode('lupus');
+                      setError(null);
+                    }}
+                    className={`py-2 px-3 rounded-lg font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      modalMode === 'lupus'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <FileCheck2 className="w-3.5 h-3.5" />
+                    <span>Lupus Aset (KEW.PA-19)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalMode('padam');
+                      setError(null);
+                    }}
+                    className={`py-2 px-3 rounded-lg font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                      modalMode === 'padam'
+                        ? 'bg-slate-800 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Padam Rekod Sahaja</span>
+                  </button>
+                </div>
+
+                {modalMode === 'padam' ? (
+                  <div className="space-y-4 text-xs">
+                    {error && (
+                      <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{error}</span>
+                      </div>
+                    )}
+
+                    <div className="bg-slate-50 border border-slate-200 p-4 rounded-xl space-y-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Padam Kekal Tanpa Rekod Pelupusan (Contoh: Salah Daftar / Ujian):
+                      </span>
+                      <h4 className="font-bold text-slate-900 text-sm">{namaAset}</h4>
+                      <p className="font-mono text-blue-900 font-semibold text-[11px]">
+                        {kodKewpa} &bull; {unitNama} &bull; {formatRM(harga)}
+                      </p>
+                    </div>
+
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>
+                        Tindakan ini akan <strong>memadam terus rekod aset ini tanpa memasukkannya ke dalam Laporan Pelupusan (KEW.PA-19)</strong>. Jika aset benar-benar dilupuskan secara rasmi, gunakan tab <strong>Lupus Aset (KEW.PA-19)</strong>.
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
+                      <button
+                        type="button"
+                        onClick={handleClose}
+                        disabled={isPending}
+                        className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDirectDelete}
+                        disabled={isPending || status === 'Dipinjam'}
+                        className="px-5 py-2.5 bg-slate-900 hover:bg-black disabled:bg-slate-400 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        <span>{isPending ? 'Memadam...' : 'Sahkan Padam Rekod'}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
               /* Disposal Form Screen */
-              <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5">
+              <form onSubmit={handleSubmit} className="space-y-5">
                 {error && (
                   <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -485,6 +583,8 @@ export default function AssetDeleteModal({
                   </button>
                 </div>
               </form>
+                )}
+              </div>
             )}
           </div>
         </div>
