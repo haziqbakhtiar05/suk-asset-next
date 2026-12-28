@@ -63,6 +63,29 @@ export async function ensureLoanDestinationColumn(): Promise<boolean> {
   }
 }
 
+let kewpaFormTableReady = false;
+
+export async function ensureKewpaFormTable(): Promise<boolean> {
+  if (kewpaFormTableReady) return true;
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS tbl_borang_kewpa (
+        aset_id INT NOT NULL,
+        borang_jenis VARCHAR(20) NOT NULL DEFAULT 'KEW.PA-3',
+        form_json LONGTEXT NOT NULL,
+        updated_by INT DEFAULT NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (aset_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    `);
+    kewpaFormTableReady = true;
+    return true;
+  } catch (err) {
+    console.error('ensureKewpaFormTable warning:', err);
+    return false;
+  }
+}
+
 // Type definitions matching tbl_pengguna, tbl_unit, tbl_aset, tbl_pinjaman
 export interface UserRecord {
   user_id: number;

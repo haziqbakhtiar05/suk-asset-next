@@ -76,9 +76,35 @@ body {
   body {
     background-color: #ffffff !important;
     color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
   main {
     margin: 0 !important;
     padding: 0 !important;
+  }
+  .kewpa-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+  }
+  .kewpa-sheet input,
+  .kewpa-sheet textarea,
+  .kewpa-sheet select {
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    resize: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+  .kewpa-print-break {
+    break-before: page;
+    page-break-before: always;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
   }
 }
