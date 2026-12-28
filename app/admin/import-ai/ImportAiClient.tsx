@@ -26,7 +26,6 @@ import {
   Repeat,
   Trash2,
   Loader2,
-  Target,
   Cpu,
   ChevronDown,
   ChevronUp,
@@ -644,61 +643,7 @@ export default function ImportAiClient({
             </div>
           </div>
 
-          {/* Row 5: Clean Unit Forecast Summary Table (No Kritikal/Tinggi Risk Badges) */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2">
-                <Target className="w-4 h-4 text-[#002B7F]" />
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                  Ringkasan &amp; Ramalan Perubahan Lokasi Mengikut Unit
-                </h3>
-              </div>
-              <span className="text-[10px] font-bold bg-blue-100 text-[#002B7F] px-2 py-0.5 rounded-full">
-                {result.pecahanUnit.length} Unit
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-white border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold">
-                  <tr>
-                    <th className="py-2.5 px-4">Unit</th>
-                    <th className="py-2.5 px-3 text-center">Jumlah Aset</th>
-                    <th className="py-2.5 px-3 text-center">Kekal di Rekod</th>
-                    <th className="py-2.5 px-3 text-center">Berubah Lokasi</th>
-                    <th className="py-2.5 px-3 text-center">Ramalan Seterusnya</th>
-                    <th className="py-2.5 px-4">Lokasi Tumpuan Utama</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {result.pecahanUnit.map((u) => (
-                    <tr key={u.unitKod} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-4">
-                        <div className="font-mono font-bold text-[#002B7F]">{u.unitKod}</div>
-                        <div className="text-[10px] text-slate-500">{u.unitNama}</div>
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-semibold text-slate-800">
-                        {u.jumlahAset}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-medium text-emerald-700">
-                        {u.selari}
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-amber-700">
-                        {u.tidakSelari + u.berisikoHilang} ({u.kadarKetidakselarasan}%)
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-bold text-[#002B7F]">
-                        ~{u.ramalanAsetBermasalah} aset
-                      </td>
-                      <td className="py-2.5 px-4 text-xs text-slate-700">
-                        {u.destinasiDominan}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Row 6: Collapsible Technical ML Evaluation & Per-Asset Predictions Panel */}
+          {/* Row 5: Collapsible Technical ML Evaluation & Per-Asset Predictions Panel */}
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <button
               type="button"
