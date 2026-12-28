@@ -158,7 +158,7 @@ export default function LaporanPelupusanClient({
       {/* 3. Search & Filter Bar (No Print) */}
       <div className="no-print bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
-          <div className="sm:col-span-5">
+          <div className="sm:col-span-4">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
               Carian Penuh
             </label>
@@ -211,14 +211,15 @@ export default function LaporanPelupusanClient({
             </select>
           </div>
 
-          <div className="sm:col-span-1">
+          <div className="sm:col-span-2">
             <button
               type="button"
               onClick={() => handleFilter()}
-              className="w-full py-2 px-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold border border-rose-200 transition-colors flex items-center justify-center gap-1"
+              className="w-full py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl text-xs font-bold border border-rose-200 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
               title="Tapis"
             >
-              <Filter className="w-3.5 h-3.5" />
+              <Filter className="w-3.5 h-3.5 shrink-0" />
+              <span>Tapis</span>
             </button>
           </div>
         </div>

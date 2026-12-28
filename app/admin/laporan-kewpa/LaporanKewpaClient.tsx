@@ -162,7 +162,7 @@ export default function LaporanKewpaClient({
             </select>
           </div>
 
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
               Tahun Kewangan
             </label>
@@ -197,14 +197,15 @@ export default function LaporanKewpaClient({
             </select>
           </div>
 
-          <div className="sm:col-span-1">
+          <div className="sm:col-span-2">
             <button
               type="button"
               onClick={() => handleFilterChange()}
-              className="w-full py-2 px-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-bold border border-blue-200 transition-colors flex items-center justify-center gap-1"
+              className="w-full py-2 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-bold border border-blue-200 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap"
               title="Muat Semula"
             >
-              <RotateCw className="w-3.5 h-3.5" />
+              <RotateCw className="w-3.5 h-3.5 shrink-0" />
+              <span>Muat Semula</span>
             </button>
           </div>
         </div>

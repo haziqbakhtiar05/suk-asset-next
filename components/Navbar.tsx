@@ -26,10 +26,16 @@ export default function Navbar({ user, alerts }: NavbarProps) {
         <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 text-xs font-medium">
           <Building className="w-3.5 h-3.5 text-[#002B7F]" />
           <span>{unitLabel}</span>
-          {user.unitKod && (
-            <span className="bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono">
-              {user.unitKod}
+          {user.role === 'admin' ? (
+            <span className="bg-blue-100 text-[#002B7F] px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold">
+              BKP
             </span>
+          ) : (
+            user.unitKod && (
+              <span className="bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded text-[10px] font-mono">
+                {user.unitKod}
+              </span>
+            )
           )}
         </div>
       </div>

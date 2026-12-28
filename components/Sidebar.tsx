@@ -65,10 +65,16 @@ export default function Sidebar({ user }: SidebarProps) {
             {isAdmin ? 'Pentadbir Sistem' : user.unitNama || 'Pegawai PIC'}
           </span>
         </div>
-        {user.unitKod && (
+        {isAdmin ? (
           <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-            Kod Unit: {user.unitKod}
+            BKP &bull; Semua 13 Unit
           </div>
+        ) : (
+          user.unitKod && (
+            <div className="text-[10px] text-slate-400 font-mono mt-0.5">
+              Kod Unit: {user.unitKod}
+            </div>
+          )
         )}
       </div>
 
