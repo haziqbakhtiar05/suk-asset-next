@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useTransition } from 'react';
+import React, { useEffect, useRef, useState, useTransition } from 'react';
 import type { AssetRecord } from '@/lib/db';
 import {
   buildDefaultKewpaForm,
@@ -24,8 +24,8 @@ import {
   AlertTriangle,
   Search,
   FileEdit,
-  Archive,
   Sparkles,
+  Loader2,
 } from 'lucide-react';
 
 interface KewpaOfficialFormEditorProps {
@@ -83,6 +83,8 @@ export default function KewpaOfficialFormEditor({
   );
   const [isSavedRecord, setIsSavedRecord] = useState(false);
   const [loadedAssetId, setLoadedAssetId] = useState<number>(0);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const dirtyRef = useRef(false);
   const [isPending, startTransition] = useTransition();
   const [feedback, setFeedback] = useState<{ success?: boolean; message?: string; error?: string } | null>(null);
   const loadingForm = Boolean(selectedAsset) && loadedAssetId !== selectedAssetId;
@@ -90,6 +92,7 @@ export default function KewpaOfficialFormEditor({
   // Load saved form from MySQL whenever selected asset changes
   useEffect(() => {
     let active = true;
+    dirtyRef.current = false;
     const asset = allAssets.find((a) => a.aset_id === selectedAssetId) || null;
     if (!asset) return;
 
@@ -99,6 +102,8 @@ export default function KewpaOfficialFormEditor({
     getSavedKewpaFormAction(asset.aset_id)
       .then((res) => {
         if (!active) return;
+        dirtyRef.current = false;
+        setAutoSaveStatus('idle');
         if (res.form) {
           setForm({ ...res.form, borangJenis: targetJenis });
           setIsSavedRecord(true);
@@ -110,6 +115,8 @@ export default function KewpaOfficialFormEditor({
       })
       .catch(() => {
         if (!active) return;
+        dirtyRef.current = false;
+        setAutoSaveStatus('idle');
         setForm(buildDefaultKewpaForm(asset, targetJenis, currentUserNama));
         setIsSavedRecord(false);
         setLoadedAssetId(asset.aset_id);
@@ -120,7 +127,41 @@ export default function KewpaOfficialFormEditor({
     };
   }, [selectedAssetId, allAssets, currentUserNama]);
 
+  // Debounced auto-save whenever user edits any field on the form
+  useEffect(() => {
+    if (!dirtyRef.current || loadingForm || !selectedAssetId) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (cancelled || !dirtyRef.current) return;
+      setAutoSaveStatus('saving');
+      saveKewpaOfficialFormAction({
+        asetId: selectedAssetId,
+        borangJenis: form.borangJenis,
+        formData: form,
+      })
+        .then((res) => {
+          if (cancelled) return;
+          if (res.error) {
+            setAutoSaveStatus('error');
+          } else {
+            dirtyRef.current = false;
+            setIsSavedRecord(true);
+            setAutoSaveStatus('saved');
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setAutoSaveStatus('error');
+        });
+    }, 1200);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [form, selectedAssetId, loadingForm]);
+
   const handleSwitchJenis = (nextJenis: KewpaOfficialJenis) => {
+    dirtyRef.current = false;
     setFilterJenis(nextJenis);
     setAssetSearch('');
     setFeedback(null);
@@ -140,6 +181,7 @@ export default function KewpaOfficialFormEditor({
     key: K,
     value: KewpaOfficialFormData[K]
   ) => {
+    dirtyRef.current = true;
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -157,18 +199,15 @@ export default function KewpaOfficialFormEditor({
       });
       if (res.error) {
         setFeedback({ error: res.error });
-      } else {
-        setIsSavedRecord(true);
-        setFeedback({ success: true, message: res.message });
+        return;
       }
-    });
-  };
 
-  const handleSaveToArchive = () => {
-    setFeedback(null);
-    startTransition(async () => {
+      dirtyRef.current = false;
+      setIsSavedRecord(true);
+      setAutoSaveStatus('saved');
+
       const hargaNum = parseFloat(form.hargaPerolehanAsal.replace(/,/g, '')) || 0;
-      const res = await saveKewpaReportAction({
+      await saveKewpaReportAction({
         tahun: new Date().getFullYear(),
         jenis: form.borangJenis,
         unit_id: selectedAsset?.unit_id_penempatan || 0,
@@ -176,23 +215,25 @@ export default function KewpaOfficialFormEditor({
         jumlah_nilai: hargaNum,
         no_siri: form.noSiriPendaftaran,
       });
-      if (res.error) {
-        setFeedback({ error: res.error });
-      } else {
-        setFeedback({ success: true, message: res.message });
-        onArchived?.();
-      }
+      onArchived?.();
+
+      setFeedback({
+        success: true,
+        message: `Borang rasmi ${form.borangJenis} (${form.noSiriPendaftaran}) berjaya disimpan dan direkodkan dalam arkib!`,
+      });
     });
   };
 
   const handleResetDefaults = () => {
     if (!selectedAsset) return;
+    dirtyRef.current = false;
+    setAutoSaveStatus('idle');
     const targetJenis: KewpaOfficialJenis =
       selectedAsset.aset_kategori === 'Aset Bernilai Rendah' ? 'KEW.PA-3' : 'KEW.PA-2';
     setForm(buildDefaultKewpaForm(selectedAsset, targetJenis, currentUserNama));
     setFeedback({
       success: true,
-      message: 'Borang telah diisi semula dengan data asal inventori (belum disimpan ke pangkalan data).',
+      message: 'Borang telah diisi semula dengan data asal inventori.',
     });
   };
 
@@ -236,24 +277,15 @@ export default function KewpaOfficialFormEditor({
               type="button"
               onClick={handleSaveForm}
               disabled={isPending || loadingForm}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white rounded-xl text-xs font-bold shadow-sm transition-all whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white rounded-xl text-xs font-bold shadow-sm transition-all whitespace-nowrap cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isPending ? 'Menyimpan...' : 'Simpan Borang'}</span>
             </button>
             <button
               type="button"
-              onClick={handleSaveToArchive}
-              disabled={isPending || loadingForm}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-blue-700 hover:bg-blue-800 disabled:bg-slate-400 text-white rounded-xl text-xs font-bold shadow-sm transition-all whitespace-nowrap"
-            >
-              <Archive className="w-3.5 h-3.5" />
-              <span>Arkib</span>
-            </button>
-            <button
-              type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow-sm transition-all whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow-sm transition-all whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Cetak / PDF</span>
@@ -261,7 +293,7 @@ export default function KewpaOfficialFormEditor({
             <button
               type="button"
               onClick={handleResetDefaults}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer"
               title="Isi semula dari data inventori"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -320,15 +352,20 @@ export default function KewpaOfficialFormEditor({
           </div>
 
           <div className="md:col-span-2 flex items-center justify-end">
-            {isSavedRecord ? (
+            {autoSaveStatus === 'saving' ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold whitespace-nowrap">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Auto-Simpan...
+              </span>
+            ) : autoSaveStatus === 'saved' || isSavedRecord ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold whitespace-nowrap">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Suntingan Disimpan
+                {autoSaveStatus === 'saved' ? 'Disimpan Automatik' : 'Suntingan Disimpan'}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold whitespace-nowrap">
                 <Sparkles className="w-3.5 h-3.5" />
-                Auto-Isi SUK Johor
+                Auto-Simpan Aktif
               </span>
             )}
           </div>
@@ -337,7 +374,7 @@ export default function KewpaOfficialFormEditor({
         <div className="flex items-center gap-2 text-[11px] text-slate-600 bg-amber-50/70 border border-amber-200/80 rounded-xl px-3.5 py-2">
           <FileEdit className="w-4 h-4 text-amber-600 shrink-0" />
           <span>
-            <strong>Mod Suntingan Langsung Aktif:</strong> Klik terus mana-mana petak pada borang di bawah untuk mengedit maklumat (Kod Nasional, Pembekal, Penempatan, Pemeriksaan, Usia Guna, Bahagian B, dll.), kemudian tekan <strong>Simpan Borang</strong> atau <strong>Cetak / PDF</strong>.
+            <strong>Mod Suntingan Langsung &amp; Auto-Simpan Aktif:</strong> Klik mana-mana petak pada borang di bawah untuk mengedit — perubahan disimpan secara automatik. Tekan <strong>Simpan Borang</strong> untuk rekodkan ke arkib, atau terus tekan <strong>Cetak / PDF</strong>.
           </span>
         </div>
 
