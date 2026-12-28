@@ -104,19 +104,27 @@ export async function updateAssetStatusAction(prevState: { success?: boolean; me
       }
     }
 
+    const perincianRosak = (jenis_kerosakan || 'Kerosakan dilaporkan melalui modul kemaskini aset.').slice(0, 100);
+    const notaSimpan =
+      status_baru === 'Rosak'
+        ? nota
+          ? nota
+          : `Punca Kerosakan: ${perincianRosak}`
+        : nota;
+
     if (session.role === 'admin' && unit_id > 0) {
       await pool.query(
         `UPDATE tbl_aset 
          SET aset_status = ?, unit_id_penempatan = ?, aset_nota = ?, updated_at = NOW() 
          WHERE aset_id = ?`,
-        [status_baru, unit_id, nota, aset_id]
+        [status_baru, unit_id, notaSimpan, aset_id]
       );
     } else {
       await pool.query(
         `UPDATE tbl_aset 
          SET aset_status = ?, aset_nota = ?, updated_at = NOW() 
          WHERE aset_id = ?`,
-        [status_baru, nota, aset_id]
+        [status_baru, notaSimpan, aset_id]
       );
     }
 
@@ -132,21 +140,20 @@ export async function updateAssetStatusAction(prevState: { success?: boolean; me
 
     // Jika ditukar kepada 'Rosak', log ke tbl_history_kerosakan
     if (status_baru === 'Rosak') {
-      const perincian = (jenis_kerosakan || 'Kerosakan dilaporkan melalui modul kemaskini aset.').slice(0, 100);
       const hasStatusCol = await ensureDamageStatusColumn();
       if (hasStatusCol) {
         await pool.query(
           `INSERT INTO tbl_history_kerosakan 
            (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, status_pembaikan, reported_by) 
            VALUES (?, ?, ?, ?, ?, 'Dalam Pembaikan', ?)`,
-          [aset_id, tarikh_kerosakan, perincian, kos_baiki, tempoh_baiki, session.userId]
+          [aset_id, tarikh_kerosakan, perincianRosak, kos_baiki, tempoh_baiki, session.userId]
         );
       } else {
         await pool.query(
           `INSERT INTO tbl_history_kerosakan 
            (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, reported_by) 
            VALUES (?, ?, ?, ?, ?, ?)`,
-          [aset_id, tarikh_kerosakan, perincian, kos_baiki, tempoh_baiki, session.userId]
+          [aset_id, tarikh_kerosakan, perincianRosak, kos_baiki, tempoh_baiki, session.userId]
         );
       }
     }

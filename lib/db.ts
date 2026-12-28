@@ -185,13 +185,14 @@ export interface LoanRecord {
 }
 
 export interface DamageHistoryRecord {
-  history_id: number;
+  history_id?: number;
+  kerosakan_id?: number;
   aset_id: number;
   tarikh_kerosakan: string;
   jenis_kerosakan: string;
   kos_baiki: number;
   tempoh_baikipulih: number;
-  status_pembaikan: 'Dalam Pembaikan' | 'Selesai' | 'Tidak Boleh Dibaiki';
+  status_pembaikan?: 'Dalam Pembaikan' | 'Selesai' | 'Tidak Boleh Dibaiki';
   reported_by?: number;
   user_nama?: string;
   created_at?: string;

@@ -233,14 +233,45 @@ export async function getSmartAlerts(unitId?: number | null): Promise<SmartAlert
     assetSql += ' ORDER BY a.updated_at DESC LIMIT 10';
 
     const [damageRows] = await pool.query<RowDataPacket[]>(assetSql, params);
+
+    // Fetch latest damage reason for Rosak assets so alerts display the exact punca kerosakan
+    const latestReasonByAsset = new Map<number, string>();
+    const rosakIds = damageRows
+      .filter((d) => d.aset_status === 'Rosak')
+      .map((d) => Number(d.aset_id))
+      .filter((id) => id > 0);
+    if (rosakIds.length > 0) {
+      try {
+        const placeholders = rosakIds.map(() => '?').join(', ');
+        const [reasonRows] = await pool.query<RowDataPacket[]>(
+          `SELECT aset_id, jenis_kerosakan
+           FROM tbl_history_kerosakan
+           WHERE aset_id IN (${placeholders})
+           ORDER BY kerosakan_id DESC`,
+          rosakIds
+        );
+        for (const r of reasonRows) {
+          const aid = Number(r.aset_id);
+          if (!latestReasonByAsset.has(aid) && r.jenis_kerosakan) {
+            latestReasonByAsset.set(aid, String(r.jenis_kerosakan));
+          }
+        }
+      } catch {
+        // Ignore if damage history lookup fails
+      }
+    }
+
     for (const d of damageRows) {
       const isRosak = d.aset_status === 'Rosak';
+      const punca = latestReasonByAsset.get(Number(d.aset_id));
       alerts.push({
         id: `asset-${d.aset_id}`,
         type: isRosak ? 'damage' : 'lost',
         aset_id: d.aset_id,
         title: isRosak ? `Aset Rosak: ${d.aset_kod_kewpa}` : `Aset Hilang: ${d.aset_kod_kewpa}`,
-        message: `${d.aset_nama} (${d.unit_nama || 'Unit'}) perlukan tindakan audit/pembaikan segera.`,
+        message: isRosak && punca
+          ? `${d.aset_nama} (${d.unit_nama || 'Unit'}) — Punca: ${punca}.`
+          : `${d.aset_nama} (${d.unit_nama || 'Unit'}) perlukan tindakan audit/pembaikan segera.`,
         badge: isRosak ? 'bg-orange-500' : 'bg-neutral-800',
         date: String(d.updated_at || ''),
       });
@@ -423,7 +454,7 @@ export async function getAssetById(id: number): Promise<{ asset: AssetRecord | n
        FROM tbl_history_kerosakan k 
        LEFT JOIN tbl_pengguna p ON k.reported_by = p.user_id 
        WHERE k.aset_id = ? 
-       ORDER BY k.tarikh_kerosakan DESC`,
+       ORDER BY k.tarikh_kerosakan DESC, k.kerosakan_id DESC`,
       [id]
     );
 

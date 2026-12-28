@@ -52,11 +52,34 @@ export default function KemaskiniForm({
   const [unitId, setUnitId] = useState<number>(asset?.unit_id_penempatan || (userUnitId || 1));
   const [nota, setNota] = useState<string>(asset?.aset_nota || '');
 
-  // Damage subform states
-  const [jenisKerosakan, setJenisKerosakan] = useState('');
-  const [kosBaiki, setKosBaiki] = useState('250.00');
-  const [tempohBaiki, setTempohBaiki] = useState('7');
-  const [tarikhKerosakan, setTarikhKerosakan] = useState(new Date().toISOString().split('T')[0]);
+  // Damage subform states (pre-filled with latest reported damage if asset is currently Rosak)
+  const latestDamage = damageHistory[0] || null;
+  const formatDateValue = (raw?: string | null) => {
+    if (!raw) return new Date().toISOString().split('T')[0];
+    const str = String(raw);
+    if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+    const dt = new Date(str);
+    return Number.isNaN(dt.getTime()) ? new Date().toISOString().split('T')[0] : dt.toISOString().split('T')[0];
+  };
+
+  const [jenisKerosakan, setJenisKerosakan] = useState(
+    asset?.aset_status === 'Rosak' && latestDamage?.jenis_kerosakan ? latestDamage.jenis_kerosakan : ''
+  );
+  const [kosBaiki, setKosBaiki] = useState(
+    asset?.aset_status === 'Rosak' && latestDamage?.kos_baiki != null
+      ? Number(latestDamage.kos_baiki).toFixed(2)
+      : '250.00'
+  );
+  const [tempohBaiki, setTempohBaiki] = useState(
+    asset?.aset_status === 'Rosak' && latestDamage?.tempoh_baikipulih != null
+      ? String(latestDamage.tempoh_baikipulih)
+      : '7'
+  );
+  const [tarikhKerosakan, setTarikhKerosakan] = useState(
+    asset?.aset_status === 'Rosak' && latestDamage?.tarikh_kerosakan
+      ? formatDateValue(latestDamage.tarikh_kerosakan)
+      : new Date().toISOString().split('T')[0]
+  );
 
   // Feedback states
   const [feedback, setFeedback] = useState<{ success?: boolean; message?: string; error?: string } | null>(null);
@@ -255,6 +278,28 @@ export default function KemaskiniForm({
                         ? new Date(activeLoan.tarikh_pulang_dijangka).toLocaleDateString('ms-MY')
                         : '-'}
                     </strong>
+                  </p>
+                </div>
+              )}
+
+              {asset.aset_status === 'Rosak' && latestDamage && (
+                <div className="bg-rose-50 p-3.5 rounded-xl border border-rose-200 space-y-1.5">
+                  <div className="text-xs font-bold text-rose-900 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                    <span>Laporan Kerosakan Terkini</span>
+                  </div>
+                  <p className="text-xs text-rose-900 font-semibold">
+                    Punca: {latestDamage.jenis_kerosakan}
+                  </p>
+                  <p className="text-[11px] text-rose-700">
+                    Anggaran Kos: <strong>RM {Number(latestDamage.kos_baiki || 0).toFixed(2)}</strong> &bull; Tempoh:{' '}
+                    <strong>{latestDamage.tempoh_baikipulih || 0} hari</strong>
+                  </p>
+                  <p className="text-[11px] text-rose-700">
+                    Dilaporkan oleh: <strong>{latestDamage.user_nama || 'PIC Unit'}</strong> &bull;{' '}
+                    {latestDamage.tarikh_kerosakan
+                      ? new Date(latestDamage.tarikh_kerosakan).toLocaleDateString('ms-MY')
+                      : '-'}
                   </p>
                 </div>
               )}
@@ -495,8 +540,8 @@ export default function KemaskiniForm({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {damageHistory.map((d) => (
-                        <tr key={d.history_id} className="hover:bg-slate-50">
+                      {damageHistory.map((d, idx) => (
+                        <tr key={d.kerosakan_id ?? d.history_id ?? idx} className="hover:bg-slate-50">
                           <td className="py-2.5 px-3 font-medium text-slate-700 whitespace-nowrap">
                             {d.tarikh_kerosakan ? new Date(d.tarikh_kerosakan).toLocaleDateString('ms-MY') : '-'}
                           </td>
