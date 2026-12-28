@@ -35,7 +35,7 @@ export default function Sidebar({ user }: SidebarProps) {
         { label: 'Transaksi Pinjaman', href: '/admin/pinjaman-aset', icon: ArrowLeftRight },
         { label: 'Laporan KEW.PA', href: '/admin/laporan-kewpa', icon: FileText },
         { label: 'Laporan Pelupusan', href: '/admin/laporan-pelupusan', icon: FileCheck2 },
-        { label: 'Analitik & Ramalan', href: '/admin/import-ai', icon: BarChart3 },
+        { label: 'Analitik', href: '/admin/import-ai', icon: BarChart3 },
       ]
     : [
         { label: 'Dashboard Unit PIC', href: '/pic/dashboard', icon: LayoutDashboard },

@@ -606,7 +606,7 @@ export default function KewpaInspectionEditor({
                   href="/admin/import-ai"
                   className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#002B7F] text-white rounded-lg text-[11px] font-bold hover:bg-blue-900"
                 >
-                  <span>Buka Analitik &amp; Ramalan</span>
+                  <span>Buka Analitik</span>
                   <ArrowRight className="w-3 h-3" />
                 </Link>
               </div>

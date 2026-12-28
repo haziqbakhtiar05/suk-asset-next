@@ -325,13 +325,12 @@ export default function ImportAiClient({
           </div>
           <div>
             <h1 className="text-lg sm:text-xl font-bold tracking-tight">
-              Analitik Laporan &amp; Ramalan Perubahan Lokasi Aset
+              Analitik Laporan Perubahan Lokasi Aset
             </h1>
             <p className="text-xs text-blue-100 mt-1 max-w-2xl leading-relaxed">
               Muat naik fail laporan pemeriksaan aset SUK Johor (.xlsx / .xls / .csv) untuk
-              mengenal pasti <strong>aset yang paling kerap berubah lokasi</strong>, aliran
-              perpindahan antara unit, serta ramalan bilangan aset berubah bagi pemeriksaan
-              seterusnya.
+              mengenal pasti <strong>aset yang paling kerap berubah lokasi</strong> serta aliran
+              perpindahan antara unit.
             </p>
           </div>
         </div>
@@ -389,12 +388,12 @@ export default function ImportAiClient({
             {isAnalyzing ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Menjalankan Analitik &amp; Ramalan...</span>
+                <span>Menjalankan Analitik...</span>
               </>
             ) : (
               <>
                 <BarChart3 className="w-4 h-4" />
-                <span>Jana Dashboard Analitik &amp; Ramalan</span>
+                <span>Jana Dashboard Analitik</span>
               </>
             )}
           </button>
