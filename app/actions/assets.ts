@@ -105,12 +105,15 @@ export async function updateAssetStatusAction(prevState: { success?: boolean; me
     }
 
     const perincianRosak = (jenis_kerosakan || 'Kerosakan dilaporkan melalui modul kemaskini aset.').slice(0, 100);
+    const cleanNota = nota === '-' ? '' : nota;
     const notaSimpan =
       status_baru === 'Rosak'
-        ? nota
-          ? nota
+        ? cleanNota
+          ? cleanNota.toLowerCase().includes(perincianRosak.toLowerCase())
+            ? cleanNota
+            : `Punca Kerosakan: ${perincianRosak} | ${cleanNota}`
           : `Punca Kerosakan: ${perincianRosak}`
-        : nota;
+        : cleanNota;
 
     if (session.role === 'admin' && unit_id > 0) {
       await pool.query(

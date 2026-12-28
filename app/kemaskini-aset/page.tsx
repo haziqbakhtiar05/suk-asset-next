@@ -53,7 +53,7 @@ export default async function KemaskiniAsetPage({ searchParams }: PageProps) {
   return (
     <AppLayout>
       <KemaskiniForm
-        key={asset?.aset_id || 0}
+        key={`${asset?.aset_id || 0}-${damageHistory.length}-${asset?.aset_status || ''}`}
         asset={asset}
         damageHistory={damageHistory}
         activeLoan={activeLoan}
