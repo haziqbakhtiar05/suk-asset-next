@@ -364,19 +364,22 @@ export default function KewpaOfficialFormEditor({
       {/* =================================================================== */}
       <div className="kewpa-sheet bg-white rounded-2xl border border-slate-300 shadow-md p-6 sm:p-8 text-slate-900 space-y-4">
         {/* Top Code & Registration Serial */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b-2 border-slate-900 pb-3">
+          <div className="flex items-center gap-3">
             <img
               src="/logosuk.jpg"
-              alt="Jata Kerajaan Negeri Johor"
-              className="w-11 h-11 object-contain shrink-0"
+              alt="Logo Rasmi SUK Johor"
+              className="w-16 h-16 object-contain shrink-0"
             />
-            <div className="leading-tight">
-              <div className="text-xs font-extrabold uppercase tracking-wide text-slate-900">
+            <div className="leading-snug">
+              <div className="text-sm font-extrabold uppercase tracking-wide text-slate-900">
                 KERAJAAN NEGERI JOHOR
               </div>
-              <div className="text-[11px] font-medium text-slate-600">
+              <div className="text-xs font-semibold text-slate-700">
                 Pejabat Setiausaha Kerajaan Negeri Johor
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Bahagian Khidmat Pengurusan (BKP)
               </div>
             </div>
           </div>
@@ -934,9 +937,24 @@ export default function KewpaOfficialFormEditor({
         {/* BAHAGIAN B — KOMPONEN / AKSESORI (PAGE 2 ON PRINT)                */}
         {/* ================================================================= */}
         <div className="kewpa-print-break pt-6 mt-6 border-t-2 border-dashed border-slate-300 print:border-t-0 space-y-3">
-          <div className="flex justify-between items-start">
-            <div className="text-[11px] font-semibold text-slate-600">
-              Pejabat Setiausaha Kerajaan Negeri Johor &bull; {form.noSiriPendaftaran}
+          <div className="flex justify-between items-start gap-3 border-b-2 border-slate-900 pb-3">
+            <div className="flex items-center gap-3">
+              <img
+                src="/logosuk.jpg"
+                alt="Logo Rasmi SUK Johor"
+                className="w-14 h-14 object-contain shrink-0"
+              />
+              <div className="leading-snug">
+                <div className="text-xs font-extrabold uppercase tracking-wide text-slate-900">
+                  KERAJAAN NEGERI JOHOR
+                </div>
+                <div className="text-[11px] font-semibold text-slate-700">
+                  Pejabat Setiausaha Kerajaan Negeri Johor
+                </div>
+                <div className="text-[10px] font-mono font-bold text-blue-900">
+                  No. Siri: {form.noSiriPendaftaran}
+                </div>
+              </div>
             </div>
             <div className="text-sm font-black tracking-wider text-slate-900">
               {form.borangJenis}

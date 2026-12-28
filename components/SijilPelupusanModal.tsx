@@ -75,14 +75,21 @@ export default function SijilPelupusanModal({
           {/* Header Letterhead */}
           <div className="border-b-2 border-slate-900 pb-5 text-center relative">
             <div className="flex justify-between items-start mb-2">
-              <div className="text-left text-xs leading-snug">
-                <span className="font-extrabold text-slate-900 text-sm tracking-wide">
-                  KERAJAAN NEGERI JOHOR
-                </span>
-                <br />
-                <span className="text-slate-600 font-medium">
-                  Pejabat Setiausaha Kerajaan Johor
-                </span>
+              <div className="flex items-center gap-3 text-left text-xs leading-snug">
+                <img
+                  src="/logosuk.jpg"
+                  alt="Logo Rasmi SUK Johor"
+                  className="w-16 h-16 object-contain shrink-0"
+                />
+                <div>
+                  <span className="font-extrabold text-slate-900 text-sm tracking-wide">
+                    KERAJAAN NEGERI JOHOR
+                  </span>
+                  <br />
+                  <span className="text-slate-600 font-medium">
+                    Pejabat Setiausaha Kerajaan Negeri Johor
+                  </span>
+                </div>
               </div>
               <div className="text-right">
                 <span className="inline-block border-2 border-slate-900 px-3 py-1 text-xs font-black uppercase tracking-wider bg-slate-100 text-slate-900">

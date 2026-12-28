@@ -336,8 +336,8 @@ export default function LaporanKewpaClient({
                 <div className="flex items-center gap-3 text-left flex-1">
                   <img
                     src="/logosuk.jpg"
-                    alt="Jata Negeri Johor"
-                    className="w-11 h-11 object-contain shrink-0"
+                    alt="Logo Rasmi SUK Johor"
+                    className="w-16 h-16 object-contain shrink-0"
                   />
                   <div className="flex-1 min-w-0">
                     <input

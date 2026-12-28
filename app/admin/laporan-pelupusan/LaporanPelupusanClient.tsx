@@ -230,21 +230,28 @@ export default function LaporanPelupusanClient({
         {/* Printable Header */}
         <div className="p-6 border-b border-slate-200">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-slate-900 text-sm tracking-wide">
-                  KERAJAAN NEGERI JOHOR
-                </span>
-                <span className="text-slate-400">&bull;</span>
-                <span className="text-xs text-slate-600 font-semibold">
-                  REKOD DAFTAR PELUPUSAN ASET ALIH (KEW.PA-19)
-                </span>
+            <div className="flex items-center gap-3">
+              <img
+                src="/logosuk.jpg"
+                alt="Logo Rasmi SUK Johor"
+                className="w-14 h-14 object-contain shrink-0"
+              />
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-slate-900 text-sm tracking-wide">
+                    KERAJAAN NEGERI JOHOR
+                  </span>
+                  <span className="text-slate-400">&bull;</span>
+                  <span className="text-xs text-slate-600 font-semibold">
+                    REKOD DAFTAR PELUPUSAN ASET ALIH (KEW.PA-19)
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Jumlah Rekod: <strong>{records.length} aset</strong>
+                  {tahun > 0 && <> &bull; Tahun: <strong>{tahun}</strong></>}
+                  {kaedah !== 'Semua' && <> &bull; Kaedah: <strong>{kaedah}</strong></>}
+                </p>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Jumlah Rekod: <strong>{records.length} aset</strong>
-                {tahun > 0 && <> &bull; Tahun: <strong>{tahun}</strong></>}
-                {kaedah !== 'Semua' && <> &bull; Kaedah: <strong>{kaedah}</strong></>}
-              </p>
             </div>
             <div className="text-right text-xs text-slate-400 font-mono">
               Dicetak: {new Date().toLocaleDateString('ms-MY')}
