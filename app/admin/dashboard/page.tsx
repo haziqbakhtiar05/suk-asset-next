@@ -5,9 +5,11 @@ import AppLayout from '@/components/AppLayout';
 import { 
   getSystemStats, 
   getFrequentlyRelocatedAssets,
+  getActiveLoans,
   getSmartAlerts, 
   getUnitDistribution, 
-  formatRM 
+  formatRM,
+  formatTarikh
 } from '@/lib/data';
 import AdminCharts from './AdminCharts';
 import RelocatedAssetsChart from './RelocatedAssetsChart';
@@ -24,9 +26,10 @@ import {
 } from 'lucide-react';
 
 export default async function AdminDashboardPage() {
-  const [stats, relocatedSummary, alerts, unitDist] = await Promise.all([
+  const [stats, relocatedSummary, activeLoans, alerts, unitDist] = await Promise.all([
     getSystemStats(),
     getFrequentlyRelocatedAssets(10),
+    getActiveLoans(),
     getSmartAlerts(),
     getUnitDistribution(),
   ]);
@@ -166,44 +169,105 @@ export default async function AdminDashboardPage() {
           <RelocatedAssetsChart items={relocatedSummary.items} />
         </div>
 
-        {/* Smart Alerts Panel */}
-        <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-          <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertOctagon className="w-4 h-4 text-rose-600" />
-              <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Notifikasi &amp; Tindakan Segera
-              </h3>
-            </div>
-            <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
-              Sistem
-            </span>
-          </div>
-
-          <div className="p-4 divide-y divide-slate-100 max-h-80 overflow-y-auto">
-            {alerts.length === 0 ? (
-              <div className="p-6 text-center text-slate-400 text-xs">
-                Semua aset dalam status baik.
+        {/* Right Column: Active Loans + Smart Alerts */}
+        <div className="lg:col-span-5 space-y-5">
+          {/* Active Loans Summary Card */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="bg-slate-900 text-white p-3.5 px-5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-amber-400" />
+                <h3 className="text-xs font-bold text-white uppercase tracking-wider">
+                  Rekod Pinjaman Aktif
+                </h3>
               </div>
-            ) : (
-              alerts.map((alt) => (
-                <div key={alt.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5">
-                  <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${alt.badge}`} />
-                  <div className="flex-1">
-                    <div className="text-xs font-bold text-slate-800">{alt.title}</div>
-                    <div className="text-[11px] text-slate-500 leading-snug mt-0.5">{alt.message}</div>
-                    <div className="mt-1">
-                      <Link
-                        href={alt.type === 'overdue' ? '/admin/pinjaman-aset' : `/kemaskini-aset?id=${alt.aset_id}`}
-                        className="inline-flex items-center gap-1 text-[10px] font-bold text-[#002B7F] hover:underline"
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold bg-[#002B7F] text-white px-2 py-0.5 rounded-full">
+                  {activeLoans.length} Aktif
+                </span>
+                <Link
+                  href="/admin/pinjaman-aset"
+                  className="text-[10px] font-bold bg-amber-400 hover:bg-amber-300 text-slate-950 px-2.5 py-0.5 rounded-full transition-colors"
+                >
+                  Urus &rarr;
+                </Link>
+              </div>
+            </div>
+
+            <div className="p-4 divide-y divide-slate-100 max-h-56 overflow-y-auto">
+              {activeLoans.length === 0 ? (
+                <div className="py-4 text-center text-slate-400 text-xs">
+                  Tiada aset yang sedang dipinjam buat masa ini.
+                </div>
+              ) : (
+                activeLoans.slice(0, 6).map((loan) => (
+                  <div key={loan.pinjaman_id} className="py-2.5 first:pt-0 last:pb-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-xs font-bold text-[#002B7F]">
+                        {loan.aset_kod_kewpa} - {loan.aset_nama}
+                      </div>
+                      <span
+                        className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded ${
+                          Number(loan.hari_lewat || 0) > 0
+                            ? 'bg-rose-100 text-rose-700'
+                            : 'bg-blue-50 text-blue-700'
+                        }`}
                       >
-                        <span>{alt.type === 'overdue' ? 'Sahkan Pemulangan' : 'Tindakan Pegawai'} &rarr;</span>
-                      </Link>
+                        {Number(loan.hari_lewat || 0) > 0 ? `Lewat ${loan.hari_lewat}h` : 'Aktif'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-700 mt-0.5">
+                      Peminjam: <strong>{loan.peminjam_nama}</strong>{' '}
+                      <span className="text-slate-500">({loan.unit_nama || 'SUK Johor'})</span>
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">
+                      Pinjam: <strong>{formatTarikh(loan.tarikh_pinjam)}</strong> &bull; Jangka Pulang:{' '}
+                      <strong>{formatTarikh(loan.tarikh_pulang_dijangka)}</strong>
                     </div>
                   </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Smart Alerts Panel */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div className="p-4 px-5 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <AlertOctagon className="w-4 h-4 text-rose-600" />
+                <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  Notifikasi &amp; Tindakan Segera
+                </h3>
+              </div>
+              <span className="text-[10px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+                Sistem
+              </span>
+            </div>
+
+            <div className="p-4 divide-y divide-slate-100 max-h-56 overflow-y-auto">
+              {alerts.length === 0 ? (
+                <div className="p-4 text-center text-slate-400 text-xs">
+                  Semua aset dalam status baik.
                 </div>
-              ))
-            )}
+              ) : (
+                alerts.map((alt) => (
+                  <div key={alt.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5">
+                    <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${alt.badge}`} />
+                    <div className="flex-1">
+                      <div className="text-xs font-bold text-slate-800">{alt.title}</div>
+                      <div className="text-[11px] text-slate-500 leading-snug mt-0.5">{alt.message}</div>
+                      <div className="mt-1">
+                        <Link
+                          href={alt.type === 'overdue' ? '/admin/pinjaman-aset' : `/kemaskini-aset?id=${alt.aset_id}`}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-[#002B7F] hover:underline"
+                        >
+                          <span>{alt.type === 'overdue' ? 'Sahkan Pemulangan' : 'Tindakan Pegawai'} &rarr;</span>
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         </div>
       </div>
