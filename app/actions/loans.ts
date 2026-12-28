@@ -127,23 +127,35 @@ export async function returnLoanAction(prevState: { success?: boolean; message?:
       }
     }
 
-    await pool.query(
-      `UPDATE tbl_pinjaman 
-       SET status = 'Selesai', tarikh_pulang_sebenar = CURDATE(), 
-           nota_pinjaman = CONCAT(COALESCE(nota_pinjaman, ''), ' | Pemulangan: ', ?) 
-       WHERE pinjaman_id = ?`,
-      [catatan, pinjaman_id]
-    );
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
 
-    await pool.query('UPDATE tbl_aset SET aset_status = ? WHERE aset_id = ?', [status_pulang, aset_id]);
-
-    if (status_pulang === 'Rosak') {
-      await pool.query(
-        `INSERT INTO tbl_history_kerosakan 
-         (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, status_pembaikan, reported_by) 
-         VALUES (?, CURDATE(), ?, 200.00, 7, 'Dalam Pembaikan', ?)`,
-        [aset_id, `Kerosakan dikesan semasa pemulangan pinjaman: ${catatan}`, session.userId]
+      await conn.query(
+        `UPDATE tbl_pinjaman 
+         SET status = 'Selesai', tarikh_pulang_sebenar = CURDATE(), 
+             nota_pinjaman = CONCAT(COALESCE(nota_pinjaman, ''), ' | Pemulangan: ', ?) 
+         WHERE pinjaman_id = ?`,
+        [catatan, pinjaman_id]
       );
+
+      await conn.query('UPDATE tbl_aset SET aset_status = ? WHERE aset_id = ?', [status_pulang, aset_id]);
+
+      if (status_pulang === 'Rosak') {
+        await conn.query(
+          `INSERT INTO tbl_history_kerosakan 
+           (aset_id, tarikh_kerosakan, jenis_kerosakan, kos_baiki, tempoh_baikipulih, status_pembaikan, reported_by) 
+           VALUES (?, CURDATE(), ?, 200.00, 7, 'Dalam Pembaikan', ?)`,
+          [aset_id, `Kerosakan dikesan semasa pemulangan pinjaman: ${catatan}`, session.userId]
+        );
+      }
+
+      await conn.commit();
+    } catch (txErr) {
+      await conn.rollback();
+      throw txErr;
+    } finally {
+      conn.release();
     }
 
     revalidatePath('/admin/pinjaman-aset');

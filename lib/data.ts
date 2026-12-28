@@ -69,6 +69,14 @@ export async function getSystemStats(unitId?: number | null): Promise<SystemStat
   };
 
   try {
+    // Selaraskan status aset secara automatik jika terdapat rekod pinjaman 'Aktif' yang masih berstatus 'Sedia'
+    await pool.query(
+      `UPDATE tbl_aset a
+       INNER JOIN tbl_pinjaman p ON p.aset_id = a.aset_id AND p.status = 'Aktif'
+       SET a.aset_status = 'Dipinjam'
+       WHERE a.aset_status = 'Sedia'`
+    );
+
     let whereClause = '';
     const params: (number | string)[] = [];
 
