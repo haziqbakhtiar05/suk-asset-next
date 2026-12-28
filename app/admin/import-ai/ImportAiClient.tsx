@@ -264,17 +264,6 @@ export default function ImportAiClient({
       });
   }, [result]);
 
-  // Unit chart comparing actual relocated count vs Random Forest forecast count
-  const unitChartData = useMemo(() => {
-    if (!result) return [];
-    return result.pecahanUnit.map((u) => ({
-      unit: u.unitKod,
-      namaPenuh: u.unitNama,
-      'Berubah Semasa (Unit)': u.tidakSelari + u.berisikoHilang,
-      'Ramalan Seterusnya (Unit)': u.ramalanAsetBermasalah,
-    }));
-  }, [result]);
-
   const zonePieData = useMemo(() => {
     if (!result) return [];
     return result.pecahanZonDestinasi.map((z) => ({
@@ -569,39 +558,6 @@ export default function ImportAiClient({
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-            </div>
-          </div>
-
-          {/* Row 4: Unit Relocation Comparison (Actual vs ML Forecast) */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-5">
-            <div className="mb-4">
-              <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                Bilangan Aset Berubah Lokasi Mengikut Unit (Semasa vs Ramalan)
-              </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Perbandingan bilangan aset berubah lokasi semasa dengan jangkaan pemeriksaan seterusnya.
-              </p>
-            </div>
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={unitChartData} margin={{ top: 12, right: 12, left: -12, bottom: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="unit" tick={{ fontSize: 11, fill: '#334155' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748b' }} allowDecimals={false} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#f0f9ff',
-                      borderColor: '#38bdf8',
-                      borderWidth: '2px',
-                      fontSize: '12px',
-                      borderRadius: '12px',
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: '11px' }} />
-                  <Bar dataKey="Berubah Semasa (Unit)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Ramalan Seterusnya (Unit)" fill="#002B7F" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
             </div>
           </div>
         </div>
